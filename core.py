@@ -141,7 +141,12 @@ def _json(code, obj, set_cookie=None):
 
 def _html(text):
     body = text.encode("utf-8")
-    headers = [("Content-Type", "text/html; charset=utf-8")]
+    headers = [
+        ("Content-Type", "text/html; charset=utf-8"),
+        ("Cache-Control", "no-cache, no-store, must-revalidate"),
+        ("Pragma", "no-cache"),
+        ("Expires", "0"),
+    ]
     return 200, headers, body
 
 
