@@ -342,6 +342,13 @@
     <div class="stat orange"><div class="label">Pending</div><div class="value" id="statPending">৳0</div></div>
   </div>
 
+  <!-- Today stats -->
+  <div class="stats" style="margin-top:12px">
+    <div class="stat"><div class="label">📅 Today Total Files</div><div class="value" id="todayFiles">0</div></div>
+    <div class="stat purple"><div class="label">📅 Today Total Bill</div><div class="value" id="todayBill">৳0</div></div>
+    <div class="stat green"><div class="label">📅 Today Total Paid</div><div class="value" id="todayPaid">৳0</div></div>
+  </div>
+
   <!-- HOME -->
   <section id="home" class="active">
     <div class="hero">
@@ -457,30 +464,39 @@
     </div>
   </section>
 
-  <!-- BILL -->
+  <!-- BILL ENTRY -->
   <section id="bill">
     <div class="panel">
-      <h2>🧾 All Bills</h2>
-      <div class="search-bar">
-        <input type="text" id="billFilter" placeholder="Filter bills by name / sponsor / TIN… (optional)">
-        <button class="primary" onclick="showAllFiles('bill')">📂 Show All Files</button>
-        <button class="ghost" onclick="loadEntries('bill')">Apply</button>
-      </div>
-      <div class="muted" id="billHint" style="padding:18px;text-align:center">📂 Files are hidden by default — click <b>Show All Files</b> to view all bills, or apply a filter.</div>
-      <div class="table-wrap" id="billWrap" style="display:none;">
-        <table>
-          <thead>
-            <tr>
-              <th>Bill No</th><th>Date</th><th>Student</th><th>Sponsor</th>
-              <th>TIN</th><th>Tax Year</th><th>Type</th><th>Amount</th>
-              <th>Payment</th><th>Agent</th><th></th>
-            </tr>
-          </thead>
-          <tbody id="billsBody">
-            <tr><td colspan="11" class="muted">Loading…</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <h2>🧾 Bill Entry</h2>
+      <p class="muted" style="margin:-6px 0 14px">Enter a single bill — date, amount, paid by, and agent. No per-file bill listing here.</p>
+      <form id="billEntryForm">
+        <div class="grid">
+          <label class="field">Date<span class="req">*</span>
+            <input type="date" id="beDate" required>
+          </label>
+          <label class="field">Amount (৳)<span class="req">*</span>
+            <input type="number" id="beAmount" min="1" step="1" placeholder="e.g. 1000" required>
+          </label>
+          <label class="field">Paid by<span class="req">*</span>
+            <select id="beMethod" required>
+              <option value="">— Select —</option>
+              <option value="Bank">Bank</option>
+              <option value="bKash">bKash</option>
+              <option value="Nagad">Nagad</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </label>
+          <label class="field">Agent
+            <select id="beAgent">
+              <option value="">— Unassigned —</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-foot">
+          <div class="amount-hint">Bill amount: <b id="beAmountHint">—</b></div>
+          <button type="submit" class="primary">➕ Submit Bill Entry</button>
+        </div>
+      </form>
     </div>
   </section>
 
@@ -694,6 +710,12 @@ async function loadAgents(){
   const fd = document.getElementById("fAgent");
   fd.innerHTML = '<option value="">— Unassigned —</option>' +
     AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+  // bill entry agent dropdown
+  const be = document.getElementById("beAgent");
+  if(be){
+    be.innerHTML = '<option value="">— Unassigned —</option>' +
+      AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+  }
   // report agent filter
   const rp = document.getElementById("reportAgent");
   rp.innerHTML = '<option value="">All Agents</option>' +
@@ -739,6 +761,7 @@ function initApp(){
     go("home");
     loadEntries();
     loadSummary();
+    loadToday();
   });
 }
 
@@ -754,12 +777,18 @@ function go(name){
   document.getElementById(name).classList.add("active");
   window.scrollTo({top: 0, behavior: "smooth"});
   if(name === "agents") loadAgentsTable();
-  if(name === "search" || name === "bill"){
-    // hidden by default — user must click "Show All Files" or run a search/filter
-    const wrap = document.getElementById(name === "bill" ? "billWrap" : "searchWrap");
-    wrap.style.display = "none";
-    const hint = document.getElementById(name === "bill" ? "billHint" : "searchHint");
-    hint.style.display = "block";
+  if(name === "search"){
+    // hidden by default — user must click "Show All Files" or run a search
+    document.getElementById("searchWrap").style.display = "none";
+    document.getElementById("searchHint").style.display = "block";
+  }
+  if(name === "bill"){
+    // Bill section is a single Bill Entry form now
+    if(isAdmin()){
+      const beDate = document.getElementById("beDate");
+      if(beDate && !beDate.value) beDate.value = todayStr();
+      updateBillAmountHint();
+    }
   }
   if(name === "payments"){ loadSummary(); loadPayments(); }
   if(name === "report"){
@@ -833,6 +862,16 @@ async function loadSummary(){
   document.getElementById("payCash").textContent = money(data.by_method.Cash);
 }
 
+/* ---------- today totals ---------- */
+async function loadToday(){
+  try {
+    const data = await api("/api/today");
+    document.getElementById("todayFiles").textContent = data.total_files;
+    document.getElementById("todayBill").textContent = money(data.total_bill);
+    document.getElementById("todayPaid").textContent = money(data.total_paid);
+  } catch(e){ /* silent */ }
+}
+
 /* ---------- multi tax-year chips ---------- */
 const taxYears = [];
 function renderChips(){
@@ -900,6 +939,37 @@ document.getElementById("entryForm").addEventListener("submit", async (e) => {
   await loadSummary();
 });
 
+/* ---------- bill entry (single bill) ---------- */
+document.getElementById("billEntryForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if(!isAdmin()){ toast("❌ Bill entry is for Admin only"); return; }
+  try {
+    const amount = parseInt(document.getElementById("beAmount").value, 10);
+    if(!amount || amount <= 0){ toast("❌ Enter a valid amount"); return; }
+    const data = await api("/api/billentry", {method: "POST", body: {
+      entry_date: document.getElementById("beDate").value,
+      amount,
+      method: document.getElementById("beMethod").value,
+      agent: document.getElementById("beAgent").value
+    }});
+    toast("✅ Bill entry created — " + data.entry.bill_no);
+    document.getElementById("billEntryForm").reset();
+    document.getElementById("beDate").value = todayStr();
+    document.getElementById("beAgent").innerHTML = '<option value="">— Unassigned —</option>' +
+      AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+    updateBillAmountHint();
+    await loadSummary();
+    await loadToday();
+    await loadEntries();
+  } catch(err){ toast("❌ " + err.message); }
+});
+
+function updateBillAmountHint(){
+  const v = document.getElementById("beAmount").value;
+  document.getElementById("beAmountHint").textContent = v ? "৳" + Number(v).toLocaleString("en-US") : "—";
+}
+document.getElementById("beAmount").addEventListener("input", updateBillAmountHint);
+
 /* ---------- payment status helpers ---------- */
 function payInfo(e){
   const paid = e.paid_amount || 0;
@@ -926,17 +996,16 @@ async function fetchEntries(q = ""){
 }
 
 async function loadEntries(which = "search"){
-  const qSrc = which === "bill" ? document.getElementById("billFilter") : document.getElementById("searchInput");
+  const qSrc = document.getElementById("searchInput");
   const q = (qSrc ? qSrc.value : "").trim();
   const data = await fetchEntries(q);
 
-  const tbody = document.getElementById(which === "bill" ? "billsBody" : "entriesBody");
+  const tbody = document.getElementById("entriesBody");
   tbody.innerHTML = renderRows(data.entries);
 
   // reveal the table and hide the "hidden by default" hint
-  const wrap = document.getElementById(which === "bill" ? "billWrap" : "searchWrap");
-  wrap.style.display = "block";
-  document.getElementById(which === "bill" ? "billHint" : "searchHint").style.display = "none";
+  document.getElementById("searchWrap").style.display = "block";
+  document.getElementById("searchHint").style.display = "none";
 
   document.getElementById("statCount").textContent = data.count;
   document.getElementById("statBilled").textContent = money(data.total_amount);
@@ -947,9 +1016,6 @@ async function showAllFiles(which){
   if(which === "search"){
     document.getElementById("searchInput").value = "";
     await loadEntries("search");
-  } else if(which === "bill"){
-    document.getElementById("billFilter").value = "";
-    await loadEntries("bill");
   } else if(which === "report"){
     // show every file, ignoring the date range
     const data = await fetchEntries("");
@@ -992,9 +1058,6 @@ function clearSearch(){
 document.getElementById("searchInput").addEventListener("keydown", (e) => {
   if(e.key === "Enter") loadEntries("search");
 });
-document.getElementById("billFilter").addEventListener("keydown", (e) => {
-  if(e.key === "Enter") loadEntries("bill");
-});
 
 async function delEntry(id){
   if(!confirm("Delete this entry?")) return;
@@ -1002,7 +1065,6 @@ async function delEntry(id){
     await api("/api/entry/" + id, {method: "DELETE"});
     toast("Entry deleted");
     await loadEntries("search");
-    await loadEntries("bill");
     await loadSummary();
   } catch(e){ toast("❌ " + e.message); }
 }
@@ -1048,7 +1110,7 @@ async function savePayment(entryId){
     await loadPayments();
     await loadSummary();
     await loadEntries("search");
-    await loadEntries("bill");
+    await loadToday();
   } catch(e){ toast("❌ " + e.message); }
 }
 

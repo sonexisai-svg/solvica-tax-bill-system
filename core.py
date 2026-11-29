@@ -419,6 +419,34 @@ def handle_request(method, path, query, headers, body=b""):
                 },
             )
 
+        if path == "/api/today":
+            today = date.today().isoformat()
+            try:
+                from zoneinfo import ZoneInfo
+                today = datetime.now(ZoneInfo("Asia/Dhaka")).date().isoformat()
+            except Exception:
+                pass
+            db = get_db()
+            if user["role"] == "agent":
+                where, params = "entry_date = ? AND agent = ?", [today, user["username"]]
+            else:
+                where, params = "entry_date = ?", [today]
+            row = db.execute(
+                f"SELECT COUNT(*) AS c, COALESCE(SUM(amount),0) AS billed, "
+                f"COALESCE(SUM(paid_amount),0) AS paid FROM entries WHERE {where}",
+                params,
+            ).fetchone()
+            db.close()
+            return _json(
+                200,
+                {
+                    "date": today,
+                    "total_files": row["c"],
+                    "total_bill": row["billed"],
+                    "total_paid": row["paid"],
+                },
+            )
+
         if path == "/api/agents":
             if user["role"] != "admin":
                 return _json(403, {"error": "Admin only"})
@@ -496,6 +524,60 @@ def handle_request(method, path, query, headers, body=b""):
                 """,
                 (bill_no, entry_date, student_name, sponsor_name, tin, tax_year, tax_type,
                  amount, agent, created_at),
+            )
+            db.commit()
+            row = db.execute("SELECT * FROM entries WHERE id = ?", (cur.lastrowid,)).fetchone()
+            db.close()
+            return _json(200, {"ok": True, "entry": row_dict(row)})
+
+        if path == "/api/billentry":
+            if user["role"] != "admin":
+                return _json(403, {"error": "Admin only"})
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+            except Exception:
+                return _json(400, {"error": "Invalid JSON body"})
+
+            entry_date = (data.get("entry_date") or "").strip()
+            amount_raw = data.get("amount")
+            method = (data.get("method") or "").strip()
+            agent = (data.get("agent") or "").strip()
+
+            if not entry_date:
+                entry_date = date.today().isoformat()
+            else:
+                try:
+                    entry_date = datetime.strptime(entry_date, "%Y-%m-%d").date().isoformat()
+                except ValueError:
+                    return _json(400, {"error": "entry_date must be YYYY-MM-DD"})
+
+            try:
+                amount = int(amount_raw)
+            except (TypeError, ValueError):
+                return _json(400, {"error": "amount must be a number"})
+            if amount <= 0:
+                return _json(400, {"error": "amount must be greater than 0"})
+            if method not in PAYMENT_METHODS:
+                return _json(400, {"error": "method must be one of: " + ", ".join(PAYMENT_METHODS)})
+
+            db = get_db()
+            if agent:
+                agents = _agent_usernames(db)
+                if agent not in agents:
+                    db.close()
+                    return _json(400, {"error": f"Agent '{agent}' does not exist"})
+
+            bill_no = next_bill_no(db)
+            created_at = datetime.now().isoformat(timespec="seconds")
+            cur = db.execute(
+                """
+                INSERT INTO entries
+                    (bill_no, entry_date, student_name, sponsor_name, tin, tax_year, tax_type,
+                     amount, paid_amount, payment_method, agent, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (bill_no, entry_date, "—", "—", "—", "—", "online",
+                 amount, amount, method, agent, created_at),
             )
             db.commit()
             row = db.execute("SELECT * FROM entries WHERE id = ?", (cur.lastrowid,)).fetchone()
