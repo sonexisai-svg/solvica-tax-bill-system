@@ -805,10 +805,10 @@ async function loadSummary(){
   document.getElementById("statCount").textContent = data.total_entries;
   document.getElementById("statBilled").textContent = money(data.total_billed);
   document.getElementById("statPaid").textContent = money(data.total_paid);
-  document.getElementById("statPending").textContent = money(data.pending);
+  document.getElementById("statPending").textContent = data.pending > 0 ? money(data.pending) : "—";
   document.getElementById("payBilled").textContent = money(data.total_billed);
   document.getElementById("payPaid").textContent = money(data.total_paid);
-  document.getElementById("payPending").textContent = money(data.pending);
+  document.getElementById("payPending").textContent = data.pending > 0 ? money(data.pending) : "—";
   document.getElementById("payCount").textContent = data.total_entries;
   document.getElementById("payBank").textContent = money(data.by_method.Bank);
   document.getElementById("payBkash").textContent = money(data.by_method.bKash);
@@ -982,7 +982,7 @@ async function loadPayments(){
         <td>${agentCell(e)}</td>
         <td class="money">${money(e.amount)}</td>
         <td class="money">${money(paid)}</td>
-        <td class="money">${money(pending)}</td>
+        <td class="money">${pending > 0 ? money(pending) : '<span style="color:#9ca3af">—</span>'}</td>
         <td><span class="pill ${status}">${status === "paid" ? "Paid" : status === "partial" ? "Partial" : "Unpaid"}</span></td>
         <td>
           <div class="pay-cell">
@@ -1036,7 +1036,7 @@ async function openBill(id){
         <div class="pay-status-row"><span>Status</span><b>${statusLabel}</b></div>
         <div class="pay-status-row"><span>Total Billed</span><b>${money(b.amount)}</b></div>
         <div class="pay-status-row"><span>Paid</span><b>${money(paid)}</b></div>
-        <div class="pay-status-row"><span>Pending</span><b>${money(pending)}</b></div>
+        ${pending > 0 ? `<div class="pay-status-row"><span>Pending</span><b>${money(pending)}</b></div>` : ""}
         <div class="pay-status-row"><span>Paid via</span><b>${b.payment_method || "—"}</b></div>
         ${isAdmin() ? `
           <div class="pay-form">
@@ -1115,7 +1115,7 @@ async function loadReport(){
                   <td>${g.entries}</td>
                   <td class="money">${money(g.billed)}</td>
                   <td class="money">${money(g.paid)}</td>
-                  <td class="money">${money(g.pending)}</td>
+                  <td class="money">${g.pending > 0 ? money(g.pending) : '<span style="color:#9ca3af">—</span>'}</td>
                 </tr>`;
               }).join("")}
             </tbody>
