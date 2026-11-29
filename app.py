@@ -14,6 +14,10 @@ import os
 
 from core import handle_request, init_db
 
+# Initialize the database on import (required for WSGI hosts like PythonAnywhere,
+# where __main__ never runs — the server.py local runner also calls init_db()).
+init_db()
+
 
 def application(environ, start_response):
     """WSGI application entry point."""
