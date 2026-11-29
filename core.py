@@ -248,19 +248,27 @@ def handle_request(method, path, query, headers, body=b""):
         if path == "/api/entries":
             q = (qs.get("q", [""])[0] or "").strip()
             db = get_db()
+            # agents only see their own entries
+            agent_filter = ""
+            params_base = []
+            if user["role"] == "agent":
+                agent_filter = " AND agent = ?"
+                params_base = [user["username"]]
             if q:
                 like = f"%{q}%"
                 rows = db.execute(
-                    """
+                    f"""
                     SELECT * FROM entries
-                    WHERE student_name LIKE ? OR sponsor_name LIKE ? OR tin LIKE ?
+                    WHERE (student_name LIKE ? OR sponsor_name LIKE ? OR tin LIKE ?)
+                      {agent_filter}
                     ORDER BY entry_date DESC, id DESC
                     """,
-                    (like, like, like),
+                    [like, like, like] + params_base,
                 ).fetchall()
             else:
                 rows = db.execute(
-                    "SELECT * FROM entries ORDER BY entry_date DESC, id DESC"
+                    f"SELECT * FROM entries WHERE 1=1 {agent_filter} ORDER BY entry_date DESC, id DESC",
+                    params_base,
                 ).fetchall()
             db.close()
             entries = [row_dict(r) for r in rows]
@@ -299,6 +307,9 @@ def handle_request(method, path, query, headers, body=b""):
             else:
                 where = "entry_date >= ? AND entry_date <= ?"
                 params = [qs.get("start", [""])[0], qs.get("end", [""])[0]]
+            # agents only see their own entries — force the filter to their username
+            if user["role"] == "agent":
+                agent = user["username"]
             if agent:
                 where += " AND agent = ?"
                 params.append(agent)
@@ -343,6 +354,9 @@ def handle_request(method, path, query, headers, body=b""):
             db.close()
             if row is None:
                 return _json(404, {"error": "Bill not found"})
+            # agents can only view their own bills
+            if user["role"] == "agent" and row["agent"] != user["username"]:
+                return _json(403, {"error": "Not allowed — this bill belongs to another agent"})
             entry = row_dict(row)
             return _json(
                 200,
@@ -351,31 +365,40 @@ def handle_request(method, path, query, headers, body=b""):
 
         if path == "/api/summary":
             db = get_db()
-            total_entries = db.execute("SELECT COUNT(*) AS c FROM entries").fetchone()["c"]
+            # agents only see their own summary
+            if user["role"] == "agent":
+                agent_cond, agent_params = "agent = ?", [user["username"]]
+            else:
+                agent_cond, agent_params = "1=1", []
+            total_entries = db.execute(
+                f"SELECT COUNT(*) AS c FROM entries WHERE {agent_cond}", agent_params
+            ).fetchone()["c"]
             total_billed = db.execute(
-                "SELECT COALESCE(SUM(amount),0) AS s FROM entries"
+                f"SELECT COALESCE(SUM(amount),0) AS s FROM entries WHERE {agent_cond}", agent_params
             ).fetchone()["s"]
             total_paid = db.execute(
-                "SELECT COALESCE(SUM(paid_amount),0) AS s FROM entries"
+                f"SELECT COALESCE(SUM(paid_amount),0) AS s FROM entries WHERE {agent_cond}", agent_params
             ).fetchone()["s"]
             by_method = {m: 0 for m in PAYMENT_METHODS}
             for r in db.execute(
-                "SELECT payment_method, COALESCE(SUM(paid_amount),0) AS s FROM entries "
-                "WHERE payment_method != '' GROUP BY payment_method"
+                f"SELECT payment_method, COALESCE(SUM(paid_amount),0) AS s FROM entries "
+                f"WHERE payment_method != '' AND {agent_cond} GROUP BY payment_method",
+                agent_params,
             ).fetchall():
                 if r["payment_method"] in by_method:
                     by_method[r["payment_method"]] = r["s"]
             by_agent = {}
             for r in db.execute(
-                """
+                f"""
                 SELECT agent,
                        COUNT(*) AS entries,
                        COALESCE(SUM(amount),0) AS billed,
                        COALESCE(SUM(paid_amount),0) AS paid
                 FROM entries
-                WHERE agent != ''
+                WHERE agent != '' AND {agent_cond}
                 GROUP BY agent
-                """
+                """,
+                agent_params,
             ).fetchall():
                 by_agent[r["agent"]] = {
                     "entries": r["entries"],
