@@ -220,7 +220,7 @@ def handle_request(method, path, query, headers, body=b""):
         SESSIONS[token] = {"username": row["username"], "role": row["role"]}
         return _json(
             200,
-            {"ok": True, "user": SESSIONS[token]},
+            {"ok": True, "token": token, "user": SESSIONS[token]},
             set_cookie=f"token={token}; Path=/; HttpOnly; SameSite=Lax",
         )
 
