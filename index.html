@@ -435,10 +435,12 @@
       <h2>🔍 Search Entries</h2>
       <div class="search-bar">
         <input type="text" id="searchInput" placeholder="Search by student name / sponsor name / TIN…">
+        <button class="primary" onclick="showAllFiles('search')">📂 Show All Files</button>
         <button class="ghost" onclick="loadEntries('search')">Search</button>
         <button class="ghost" onclick="clearSearch()">Clear</button>
       </div>
-      <div class="table-wrap">
+      <div class="muted" id="searchHint" style="padding:18px;text-align:center">📂 Files are hidden by default — click <b>Show All Files</b> to view everything, or search by name / sponsor / TIN.</div>
+      <div class="table-wrap" id="searchWrap" style="display:none;">
         <table>
           <thead>
             <tr>
@@ -461,9 +463,11 @@
       <h2>🧾 All Bills</h2>
       <div class="search-bar">
         <input type="text" id="billFilter" placeholder="Filter bills by name / sponsor / TIN… (optional)">
+        <button class="primary" onclick="showAllFiles('bill')">📂 Show All Files</button>
         <button class="ghost" onclick="loadEntries('bill')">Apply</button>
       </div>
-      <div class="table-wrap">
+      <div class="muted" id="billHint" style="padding:18px;text-align:center">📂 Files are hidden by default — click <b>Show All Files</b> to view all bills, or apply a filter.</div>
+      <div class="table-wrap" id="billWrap" style="display:none;">
         <table>
           <thead>
             <tr>
@@ -525,8 +529,10 @@
         <label style="font-size:14px;color:#374151">End Date:</label>
         <input type="date" id="reportEnd">
         <button class="primary" onclick="loadReport()">Show Report</button>
+        <button class="primary" onclick="showAllFiles('report')">📂 Show All Files</button>
         <button class="ghost" onclick="loadReportToday()">Today</button>
       </div>
+      <div class="muted" id="reportHint" style="padding:18px;text-align:center">📂 Report is hidden by default — click <b>Show All Files</b> to view all files, or run a date-range report.</div>
       <div class="total-line" id="reportTotal" style="display:none;"></div>
       <div id="reportAgentSummary"></div>
       <div class="table-wrap" id="reportWrap" style="display:none;">
@@ -748,11 +754,22 @@ function go(name){
   document.getElementById(name).classList.add("active");
   window.scrollTo({top: 0, behavior: "smooth"});
   if(name === "agents") loadAgentsTable();
-  if(name === "search" || name === "bill") loadEntries(name);
+  if(name === "search" || name === "bill"){
+    // hidden by default — user must click "Show All Files" or run a search/filter
+    const wrap = document.getElementById(name === "bill" ? "billWrap" : "searchWrap");
+    wrap.style.display = "none";
+    const hint = document.getElementById(name === "bill" ? "billHint" : "searchHint");
+    hint.style.display = "block";
+  }
   if(name === "payments"){ loadSummary(); loadPayments(); }
   if(name === "report"){
     if(!document.getElementById("reportStart").value) document.getElementById("reportStart").value = todayStr();
     if(!document.getElementById("reportEnd").value) document.getElementById("reportEnd").value = todayStr();
+    // hidden by default — user must click "Show All Files" or run a date-range report
+    document.getElementById("reportWrap").style.display = "none";
+    document.getElementById("reportTotal").style.display = "none";
+    document.getElementById("reportAgentSummary").style.display = "none";
+    document.getElementById("reportHint").style.display = "block";
   }
 }
 
@@ -916,8 +933,35 @@ async function loadEntries(which = "search"){
   const tbody = document.getElementById(which === "bill" ? "billsBody" : "entriesBody");
   tbody.innerHTML = renderRows(data.entries);
 
+  // reveal the table and hide the "hidden by default" hint
+  const wrap = document.getElementById(which === "bill" ? "billWrap" : "searchWrap");
+  wrap.style.display = "block";
+  document.getElementById(which === "bill" ? "billHint" : "searchHint").style.display = "none";
+
   document.getElementById("statCount").textContent = data.count;
   document.getElementById("statBilled").textContent = money(data.total_amount);
+}
+
+/* ---------- show all files (hide-by-default toggle) ---------- */
+async function showAllFiles(which){
+  if(which === "search"){
+    document.getElementById("searchInput").value = "";
+    await loadEntries("search");
+  } else if(which === "bill"){
+    document.getElementById("billFilter").value = "";
+    await loadEntries("bill");
+  } else if(which === "report"){
+    // show every file, ignoring the date range
+    const data = await fetchEntries("");
+    document.getElementById("reportWrap").style.display = "block";
+    document.getElementById("reportHint").style.display = "none";
+    const tot = document.getElementById("reportTotal");
+    tot.style.display = "block";
+    tot.innerHTML = `All Files Report: <b>${data.count}</b> entries · Total: <b>${money(data.total_amount)}</b>`;
+    document.getElementById("reportAgentSummary").style.display = "none";
+    document.getElementById("reportAgentSummary").innerHTML = "";
+    document.getElementById("reportBody").innerHTML = renderRows(data.entries);
+  }
 }
 
 function renderRows(list){
@@ -1092,6 +1136,7 @@ async function loadReport(){
                 (agent ? "&agent=" + encodeURIComponent(agent) : "");
     const data = await api(url);
     document.getElementById("reportWrap").style.display = "block";
+    document.getElementById("reportHint").style.display = "none";
     const tot = document.getElementById("reportTotal");
     tot.style.display = "block";
     const agentLabel = agent ? ` · Agent: <b>${esc(agent)}</b>` : " · All agents";
