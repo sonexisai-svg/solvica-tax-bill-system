@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOLVICA GROUP — Tax File Bill System</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Noto Sans Bengali", system-ui, sans-serif;
+    background: #eef2f7; color: #1f2937; min-height: 100vh;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 60%, #2563eb 100%);
+    color: #fff; padding: 16px 28px;
+    box-shadow: 0 2px 10px rgba(30,58,138,.35);
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  }
+  header h1 { font-size: 21px; letter-spacing: 1px; }
+  header h1 .tag { display:block; font-size: 12px; font-weight: 400; opacity: .85; letter-spacing: 2px; margin-top: 3px; }
+  header .role-badge { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35);
+    padding: 6px 14px; border-radius: 999px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  header button.logout { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35);
+    color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  header button.logout:hover { background: rgba(255,255,255,.3); }
+  nav.topnav { display: flex; gap: 8px; flex-wrap: wrap; }
+  nav.topnav button {
+    background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3);
+    padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    font-family: inherit; cursor: pointer; transition: background .15s;
+  }
+  nav.topnav button:hover { background: rgba(255,255,255,.28); }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 60px; }
+  section { display: none; animation: fade .25s ease; }
+  section.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* Login screen — single panel */
+  #loginScreen {
+    position: fixed; inset: 0; background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  #loginScreen.hidden { display: none; }
+  .login-wrap { width: 100%; max-width: 420px; }
+  .login-card {
+    background: #fff; border-radius: 16px; padding: 36px 32px;
+    box-shadow: 0 14px 50px rgba(0,0,0,.35);
+  }
+  .login-card .logo { text-align: center; margin-bottom: 22px; }
+  .login-card .logo h2 { font-size: 24px; color: #1e3a8a; letter-spacing: 1px; }
+  .login-card .logo p { font-size: 12.5px; color: #6b7280; letter-spacing: 2px; margin-top: 5px; }
+  .login-card label { display: block; font-size: 13px; color: #374151; margin-bottom: 6px; font-weight: 600; }
+  .login-card input {
+    width: 100%; padding: 12px 14px; border: 1px solid #d1d5db; border-radius: 9px;
+    font-size: 14.5px; font-family: inherit; margin-bottom: 16px;
+  }
+  .login-card input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+  .login-card button {
+    width: 100%; padding: 13px; border: none; border-radius: 9px; cursor: pointer;
+    font-size: 15.5px; font-weight: 700; font-family: inherit; color: #fff;
+    background: linear-gradient(135deg, #1d4ed8, #2563eb);
+  }
+  .login-card button:hover { filter: brightness(1.12); }
+  .login-err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 9px;
+    padding: 10px 12px; font-size: 13px; margin-bottom: 16px; display: none; }
+  .login-err.show { display: block; }
+  .login-hint { text-align: center; font-size: 12px; color: #9ca3af; margin-top: 18px; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .stat { background: #fff; border-radius: 12px; padding: 15px 18px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .stat .label { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: .5px; }
+  .stat .value { font-size: 23px; font-weight: 700; color: #1d4ed8; margin-top: 5px; }
+  .stat.green .value { color: #15803d; }
+  .stat.orange .value { color: #b45309; }
+  .stat.purple .value { color: #7c3aed; }
+
+  /* Home hero */
+  .hero {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff;
+    border-radius: 16px; padding: 44px 30px; margin-bottom: 22px;
+    box-shadow: 0 4px 20px rgba(30,58,138,.3); text-align: center;
+  }
+  .hero h2 { font-size: 24px; margin-bottom: 8px; }
+  .hero p { opacity: .9; font-size: 14px; margin-bottom: 26px; }
+  .action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 16px; max-width: 880px; margin: 0 auto; }
+  .action-btn {
+    background: #fff; color: #1d4ed8; border: none; border-radius: 12px;
+    padding: 26px 14px; font-size: 16px; font-weight: 700; font-family: inherit;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    transition: transform .12s, box-shadow .12s; box-shadow: 0 2px 8px rgba(0,0,0,.15);
+  }
+  .action-btn .ico { font-size: 30px; }
+  .action-btn small { font-size: 12px; color: #6b7280; font-weight: 500; }
+  .action-btn:hover { transform: translateY(-4px); box-shadow: 0 8px 22px rgba(0,0,0,.25); }
+
+  /* Panels */
+  .panel { background: #fff; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    padding: 20px 22px; margin-bottom: 20px; }
+  .panel h2 { font-size: 16px; color: #111827; margin-bottom: 14px; padding-bottom: 10px;
+    border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; gap: 8px; }
+
+  form .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
+  label.field { display: flex; flex-direction: column; font-size: 13px; color: #374151; gap: 5px; }
+  label.field .req { color: #dc2626; }
+  input, select {
+    padding: 9px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px;
+    font-family: inherit; background: #fff; transition: border .15s, box-shadow .15s;
+  }
+  input:focus, select:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; min-height: 6px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; background: #eef2ff; color: #1d4ed8;
+    border: 1px solid #c7d2fe; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600;
+  }
+  .chip .x { cursor: pointer; font-weight: 800; opacity: .6; }
+  .chip .x:hover { opacity: 1; }
+  .chip-add { display: flex; gap: 8px; }
+  .chip-add input { flex: 1; }
+  .form-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; flex-wrap: wrap; gap: 10px; }
+  .amount-hint { font-size: 14px; color: #374151; }
+  .amount-hint b { color: #059669; font-size: 17px; }
+  button {
+    cursor: pointer; border: none; border-radius: 8px; padding: 10px 22px;
+    font-size: 14px; font-weight: 600; font-family: inherit; transition: filter .15s, transform .05s;
+  }
+  button:active { transform: translateY(1px); }
+  button.primary { background: #1d4ed8; color: #fff; }
+  button.primary:hover { filter: brightness(1.12); }
+  button.teal { background: #0f766e; color: #fff; }
+  button.teal:hover { filter: brightness(1.12); }
+  button.ghost { background: #eef2ff; color: #1d4ed8; padding: 8px 16px; font-size: 13px; }
+  button.ghost:hover { background: #e0e7ff; }
+  button.danger { background: #fee2e2; color: #b91c1c; padding: 5px 10px; font-size: 12px; }
+  button.danger:hover { background: #fecaca; }
+
+  .search-bar { display: flex; gap: 10px; margin-bottom: 14px; }
+  .search-bar input { flex: 1; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 940px; }
+  th { background: #f3f4f6; text-align: left; padding: 10px 12px; color: #374151;
+    font-size: 12.5px; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+  td { padding: 10px 12px; border-top: 1px solid #f1f5f9; vertical-align: middle; }
+  tr:hover td { background: #f8fafc; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.online { background: #dcfce7; color: #15803d; }
+  .pill.offline { background: #e0e7ff; color: #3730a3; }
+  .pill.real { background: #fee2e2; color: #b91c1c; }
+  .pill.zero { background: #fef9c3; color: #a16207; }
+  .pill.paid { background: #dcfce7; color: #15803d; }
+  .pill.partial { background: #fef9c3; color: #a16207; }
+  .pill.unpaid { background: #fee2e2; color: #b91c1c; }
+  .pill.agent { background: #ede9fe; color: #5b21b6; }
+  .money { font-weight: 700; color: #0f172a; }
+  .muted { color: #9ca3af; text-align: center; padding: 22px; }
+  .pay-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .pay-cell input.amt { width: 84px; padding: 6px 8px; font-size: 13px; }
+  .pay-cell select { padding: 6px 8px; font-size: 13px; }
+
+  .report-bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .report-bar input[type="date"] { width: 200px; }
+  .report-bar select { min-width: 140px; }
+  .total-line { font-size: 15px; margin: 12px 0 14px; color: #374151; }
+  .total-line b { color: #059669; font-size: 19px; }
+  .agent-summary { margin-top: 6px; }
+  .agent-summary h3 { font-size: 14px; color: #111827; margin: 10px 0 8px; }
+
+  /* Bill modal */
+  #billModal {
+    display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55);
+    z-index: 50; align-items: center; justify-content: center; padding: 18px;
+  }
+  #billModal.open { display: flex; }
+  #billModal .modal-box {
+    background: #fff; border-radius: 10px; max-width: 500px; width: 100%;
+    max-height: 92vh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.4);
+  }
+  #billModal .modal-head { display: flex; justify-content: space-between; align-items: center;
+    background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff; padding: 14px 20px; border-radius: 10px 10px 0 0; }
+  #billModal .modal-head .comp { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
+  #billModal .modal-head .ttl { font-size: 12px; opacity: .85; letter-spacing: 3px; }
+  #billModal .modal-head .close { background: rgba(255,255,255,.2); border: none; color: #fff;
+    width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px; }
+  .bill-body { padding: 20px; }
+  .bill-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; font-size: 14px; }
+  .bill-row .k { color: #6b7280; }
+  .bill-row .v { font-weight: 600; text-align: right; max-width: 55%; word-break: break-word; }
+  .bill-total { display: flex; justify-content: space-between; align-items: center; margin-top: 14px;
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; }
+  .bill-total .k { font-size: 12px; color: #6b7280; }
+  .bill-total .w { font-size: 12px; color: #6b7280; }
+  .bill-total .amt { font-size: 22px; font-weight: 800; color: #0f172a; }
+  .pay-box { margin-top: 16px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; background: #fafbff; }
+  .pay-box h4 { font-size: 14px; margin-bottom: 10px; color: #111827; }
+  .pay-status-row { display: flex; justify-content: space-between; font-size: 13.5px; padding: 5px 0; color: #374151; }
+  .pay-status-row b { color: #0f172a; }
+  .pay-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .pay-form label { font-size: 12.5px; color: #374151; }
+  .pay-form input, .pay-form select { width: 100%; margin-top: 4px; }
+  .pay-form .full { grid-column: 1 / -1; }
+  .bill-note { font-size: 12px; color: #9ca3af; margin-top: 10px; }
+  .bill-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: #065f46; color: #fff; padding: 11px 24px; border-radius: 999px;
+    font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); opacity: 0;
+    transition: all .3s; z-index: 99; max-width: 90vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  footer { text-align: center; color: #9ca3af; font-size: 12px; padding: 10px 0 30px; }
+
+  @media print {
+    body * { visibility: hidden; }
+    #billModal, #billModal * { visibility: visible; }
+    #billModal { display: flex !important; position: absolute; inset: 0; background: none; padding: 0; }
+    #billModal .modal-box { box-shadow: none; max-height: 100vh; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN SCREEN (single panel) ================= -->
+<div id="loginScreen">
+  <div class="login-wrap">
+    <div class="login-card">
+      <div class="logo">
+        <h2>SOLVICA GROUP</h2>
+        <p>TAX FILE BILL SYSTEM</p>
+      </div>
+      <div class="login-err" id="loginErr"></div>
+      <form onsubmit="return false">
+        <label>User ID</label>
+        <input type="text" id="loginUser" placeholder="Enter your user ID" autocomplete="username">
+        <label>Password</label>
+        <input type="password" id="loginPass" placeholder="Enter your password" autocomplete="current-password">
+        <button type="submit" onclick="doLogin()">Login</button>
+      </form>
+      <div class="login-hint">Enter your user ID &amp; password — you will be taken to your panel automatically</div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<header id="appHeader" style="display:none">
+  <h1>SOLVICA GROUP<span class="tag">TAX FILE BILL SYSTEM</span></h1>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <div class="role-badge" id="roleBadge"></div>
+    <nav class="topnav" id="topNav"></nav>
+    <button class="logout" onclick="doLogout()">Logout</button>
+  </div>
+</header>
+
+<main id="appMain" style="display:none">
+  <!-- Stats (English totals) -->
+  <div class="stats">
+    <div class="stat"><div class="label">Total Entries</div><div class="value" id="statCount">0</div></div>
+    <div class="stat purple"><div class="label">Total Billed</div><div class="value" id="statBilled">৳0</div></div>
+    <div class="stat green"><div class="label">Total Paid</div><div class="value" id="statPaid">৳0</div></div>
+    <div class="stat orange"><div class="label">Pending</div><div class="value" id="statPending">৳0</div></div>
+  </div>
+
+  <!-- HOME -->
+  <section id="home" class="active">
+    <div class="hero">
+      <h2>SOLVICA GROUP — Tax File Bill System</h2>
+      <p id="homeWelcome">Welcome</p>
+      <div class="action-grid" id="homeActions"></div>
+    </div>
+  </section>
+
+  <!-- NEW ENTRY (admin only) -->
+  <section id="entry">
+    <div class="panel">
+      <h2>📝 New Entry</h2>
+      <form id="entryForm">
+        <div class="grid">
+          <label class="field">Date<span class="req">*</span>
+            <input type="date" id="fDate" required>
+          </label>
+          <label class="field">Student Name<span class="req">*</span>
+            <input type="text" id="fStudent" placeholder="Student name" required>
+          </label>
+          <label class="field">Sponsor Name<span class="req">*</span>
+            <input type="text" id="fSponsor" placeholder="Sponsor name" required>
+          </label>
+          <label class="field">TIN<span class="req">*</span>
+            <input type="text" id="fTin" placeholder="TIN number" required>
+          </label>
+          <label class="field">Type of Tax<span class="req">*</span>
+            <select id="fType" required>
+              <option value="online">Online — ৳1,000</option>
+              <option value="offline">Offline — ৳1,000</option>
+              <option value="real">Real — ৳2,000</option>
+              <option value="zero">Zero — ৳500</option>
+            </select>
+          </label>
+          <label class="field">Assign Agent
+            <select id="fAgent">
+              <option value="">— Unassigned —</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field" style="margin-top:12px">
+          Tax Year (multiple entry option) <span class="req">*</span>
+          <div class="chips" id="yearChips"></div>
+          <div class="chip-add">
+            <input type="text" id="fTaxYearInput" list="yearList" placeholder="Type a year, e.g. 2025-26, then press +">
+            <datalist id="yearList">
+              <option value="2024-25"><option value="2025-26"><option value="2026-27">
+            </datalist>
+            <button type="button" class="ghost" id="addYearBtn">+ Add</button>
+          </div>
+        </label>
+
+        <div class="form-foot">
+          <div class="amount-hint">Bill amount: <b id="amountHint">৳1,000</b> <span id="multiHint"></span></div>
+          <button type="submit" class="primary">➕ Submit Entry</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- AGENTS (admin only) -->
+  <section id="agents">
+    <div class="panel">
+      <h2>👥 Agents</h2>
+      <div class="panel" style="box-shadow:none;background:#f8fafc;border:1px dashed #c7d2fe;margin-bottom:18px">
+        <h2 style="border:none;padding:0;margin-bottom:12px">➕ Add New Agent</h2>
+        <div class="search-bar" style="margin-bottom:0">
+          <input type="text" id="newAgentUser" placeholder="New agent user ID">
+          <input type="password" id="newAgentPass" placeholder="New agent password">
+          <button class="primary" onclick="addAgent()">Add Agent</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>User ID</th><th>Role</th><th>Entries Assigned</th><th>Created</th><th></th></tr>
+          </thead>
+          <tbody id="agentsBody">
+            <tr><td colspan="5" class="muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SEARCH -->
+  <section id="search">
+    <div class="panel">
+      <h2>🔍 Search Entries</h2>
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Search by student name / sponsor name / TIN…">
+        <button class="ghost" onclick="loadEntries('search')">Search</button>
+        <button class="ghost" onclick="clearSearch()">Clear</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Bill No</th><th>Date</th><th>Student</th><th>Sponsor</th>
+              <th>TIN</th><th>Tax Year</th><th>Type</th><th>Amount</th>
+              <th>Payment</th><th>Agent</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="entriesBody">
+            <tr><td colspan="11" class="muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- BILL -->
+  <section id="bill">
+    <div class="panel">
+      <h2>🧾 All Bills</h2>
+      <div class="search-bar">
+        <input type="text" id="billFilter" placeholder="Filter bills by name / sponsor / TIN… (optional)">
+        <button class="ghost" onclick="loadEntries('bill')">Apply</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Bill No</th><th>Date</th><th>Student</th><th>Sponsor</th>
+              <th>TIN</th><th>Tax Year</th><th>Type</th><th>Amount</th>
+              <th>Payment</th><th>Agent</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="billsBody">
+            <tr><td colspan="11" class="muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAYMENTS (admin only) -->
+  <section id="payments">
+    <div class="panel">
+      <h2>💰 Payments</h2>
+      <div class="stats" style="margin-bottom:16px">
+        <div class="stat purple"><div class="label">Total Billed</div><div class="value" id="payBilled">৳0</div></div>
+        <div class="stat green"><div class="label">Total Paid</div><div class="value" id="payPaid">৳0</div></div>
+        <div class="stat orange"><div class="label">Pending</div><div class="value" id="payPending">৳0</div></div>
+        <div class="stat"><div class="label">Entries</div><div class="value" id="payCount">0</div></div>
+      </div>
+      <div class="stats" style="margin-bottom:16px">
+        <div class="stat"><div class="label">Paid via Bank</div><div class="value" id="payBank">৳0</div></div>
+        <div class="stat"><div class="label">Paid via bKash</div><div class="value" id="payBkash">৳0</div></div>
+        <div class="stat"><div class="label">Paid via Nagad</div><div class="value" id="payNagad">৳0</div></div>
+        <div class="stat"><div class="label">Paid via Cash</div><div class="value" id="payCash">৳0</div></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Bill No</th><th>Date</th><th>Student</th><th>Agent</th><th>Bill Amount</th>
+              <th>Paid</th><th>Pending</th><th>Status</th>
+              <th>Update Payment</th>
+            </tr>
+          </thead>
+          <tbody id="paymentsBody">
+            <tr><td colspan="9" class="muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- REPORT (date range + agent filter) -->
+  <section id="report">
+    <div class="panel">
+      <h2>📊 Report — Date Range</h2>
+      <div class="report-bar">
+        <label style="font-size:14px;color:#374151">Agent:</label>
+        <select id="reportAgent"></select>
+        <label style="font-size:14px;color:#374151">Start Date:</label>
+        <input type="date" id="reportStart">
+        <label style="font-size:14px;color:#374151">End Date:</label>
+        <input type="date" id="reportEnd">
+        <button class="primary" onclick="loadReport()">Show Report</button>
+        <button class="ghost" onclick="loadReportToday()">Today</button>
+      </div>
+      <div class="total-line" id="reportTotal" style="display:none;"></div>
+      <div id="reportAgentSummary"></div>
+      <div class="table-wrap" id="reportWrap" style="display:none;">
+        <table>
+          <thead>
+            <tr><th>Bill No</th><th>Date</th><th>Student</th><th>Sponsor</th><th>TIN</th><th>Tax Year</th><th>Type</th><th>Amount</th><th>Payment</th><th>Agent</th><th></th></tr>
+          </thead>
+          <tbody id="reportBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>SOLVICA GROUP · Tax File Bill System · Admin &amp; Agent</footer>
+
+<!-- Bill modal -->
+<div id="billModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <div class="comp">SOLVICA GROUP</div>
+        <div class="ttl">TAX FILE BILL</div>
+      </div>
+      <button class="close" onclick="closeBill()">✕</button>
+    </div>
+    <div class="bill-body" id="billBody"></div>
+    <div class="bill-actions">
+      <button class="ghost" onclick="closeBill()">Close</button>
+      <button class="primary" onclick="window.print()">🖨 Print Bill</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ---------- money helpers ---------- */
+const AMOUNT_BY_TYPE = { online: 1000, offline: 1000, real: 2000, zero: 500 };
+const TYPE_LABEL = { online: "Online", offline: "Offline", real: "Real", zero: "Zero" };
+const METHODS = ["Bank", "bKash", "Nagad", "Cash"];
+
+function money(n) { return "৳" + Number(n).toLocaleString("en-US"); }
+
+/* amount in English words */
+const E_ONES  = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine"];
+const E_TEENS = ["Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+const E_TENS  = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+function enTwo(n){
+  if(n===0) return "";
+  if(n<10) return E_ONES[n];
+  if(n<20) return E_TEENS[n-10];
+  return E_TENS[Math.floor(n/10)] + (n%10 ? "-" + E_ONES[n%10] : "");
+}
+function enThree(n){
+  if(n===0) return "";
+  if(n<10) return E_ONES[n];
+  if(n<100) return enTwo(n);
+  return E_ONES[Math.floor(n/100)] + " Hundred" + (n%100 ? " " + enTwo(n%100) : "");
+}
+function enWords(num){
+  if(num===0) return "Zero";
+  const rest = num % 1000;
+  let n = Math.floor(num / 1000);
+  const parts = [];
+  let idx = 0;
+  while(n>0){
+    const unit = ["Thousand","Lakh","Crore"][idx];
+    parts.push([enThree(n % 100), unit]);
+    n = Math.floor(n / 100); idx++;
+  }
+  const out = [];
+  for(let i = parts.length-1; i >= 0; i--){
+    if(parts[i][0]) out.push(parts[i][0] + " " + parts[i][1]);
+  }
+  if(rest>0) out.push(enThree(rest));
+  return out.join(" ");
+}
+
+/* ---------- toast ---------- */
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 3000);
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+
+/* ---------- auth ---------- */
+let ME = null; // {username, role}
+const isAdmin = () => ME && ME.role === "admin";
+
+async function api(path, opts = {}){
+  const r = await fetch(path, {
+    method: opts.method || "GET",
+    headers: {"Content-Type": "application/json"},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if(r.status === 401){ showLogin(); throw new Error("Login required"); }
+  const data = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+function showLogin(){
+  document.getElementById("loginScreen").classList.remove("hidden");
+  document.getElementById("appHeader").style.display = "none";
+  document.getElementById("appMain").style.display = "none";
+}
+function hideLogin(){
+  document.getElementById("loginScreen").classList.add("hidden");
+  document.getElementById("appHeader").style.display = "flex";
+  document.getElementById("appMain").style.display = "block";
+}
+
+function doLogin(){
+  const user = document.getElementById("loginUser").value.trim();
+  const pass = document.getElementById("loginPass").value;
+  const errBox = document.getElementById("loginErr");
+  errBox.classList.remove("show");
+  api("/api/login", {method: "POST", body: {username: user, password: pass}})
+    .then((data) => {
+      ME = data.user;
+      hideLogin();
+      initApp();
+      toast(`Welcome, ${ME.username} — ${ME.role === "admin" ? "Admin panel" : "Agent panel"}`);
+    })
+    .catch((e) => {
+      errBox.textContent = "❌ " + e.message;
+      errBox.classList.add("show");
+    });
+  return false;
+}
+
+function doLogout(){
+  api("/api/logout", {method: "POST"}).catch(() => {}).finally(() => {
+    ME = null;
+    showLogin();
+  });
+}
+
+/* ---------- app init ---------- */
+let AGENTS = []; // [{id, username, ...}]
+
+async function loadAgents(){
+  if(!isAdmin()){ AGENTS = []; return; }
+  try {
+    const data = await api("/api/agents");
+    AGENTS = data.agents;
+  } catch(e){ AGENTS = []; }
+  // entry form dropdown
+  const fd = document.getElementById("fAgent");
+  fd.innerHTML = '<option value="">— Unassigned —</option>' +
+    AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+  // report agent filter
+  const rp = document.getElementById("reportAgent");
+  rp.innerHTML = '<option value="">All Agents</option>' +
+    AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+}
+
+function initApp(){
+  document.getElementById("roleBadge").textContent =
+    (ME.role === "admin" ? "🛡 Admin" : "👤 Agent") + " · " + ME.username;
+
+  const navItems = [
+    {key: "home", label: "Home"},
+    {key: "entry", label: "New Entry", admin: true},
+    {key: "agents", label: "Agents", admin: true},
+    {key: "search", label: "Search"},
+    {key: "bill", label: "Bill"},
+    {key: "payments", label: "Payments", admin: true},
+    {key: "report", label: "Report"},
+  ];
+  document.getElementById("topNav").innerHTML = navItems
+    .filter(n => !n.admin || isAdmin())
+    .map(n => `<button onclick="go('${n.key}')">${n.label}</button>`).join("");
+
+  const actions = [
+    {key: "entry", ico: "➕", title: "New Entry", sub: "Add new tax entry", admin: true},
+    {key: "agents", ico: "👥", title: "Agents", sub: "Add & manage agents", admin: true},
+    {key: "search", ico: "🔍", title: "Search", sub: "By name / sponsor / TIN"},
+    {key: "bill", ico: "🧾", title: "Bill", sub: "View & print bills"},
+    {key: "payments", ico: "💰", title: "Payments", sub: "Billed, paid & method", admin: true},
+    {key: "report", ico: "📊", title: "Report", sub: "Agent & date wise"},
+  ];
+  document.getElementById("homeActions").innerHTML = actions
+    .filter(a => !a.admin || isAdmin())
+    .map(a => `<button class="action-btn" onclick="go('${a.key}')">
+        <span class="ico">${a.ico}</span>${a.title}<small>${a.sub}</small></button>`).join("");
+
+  document.getElementById("homeWelcome").textContent =
+    isAdmin()
+      ? "Admin panel — entries, payments, agents and full reports"
+      : "Agent panel — reports and bills are view-only";
+
+  loadAgents().then(() => {
+    go("home");
+    loadEntries();
+    loadSummary();
+  });
+}
+
+/* ---------- navigation ---------- */
+function go(name){
+  if(!ME) return;
+  const adminOnly = (name === "entry" || name === "payments" || name === "agents");
+  if(adminOnly && !isAdmin()){
+    toast("❌ Agent panel is view-only — this section is for Admin");
+    name = "home";
+  }
+  document.querySelectorAll("section").forEach(s => s.classList.remove("active"));
+  document.getElementById(name).classList.add("active");
+  window.scrollTo({top: 0, behavior: "smooth"});
+  if(name === "agents") loadAgentsTable();
+  if(name === "search" || name === "bill") loadEntries(name);
+  if(name === "payments"){ loadSummary(); loadPayments(); }
+  if(name === "report"){
+    if(!document.getElementById("reportStart").value) document.getElementById("reportStart").value = todayStr();
+    if(!document.getElementById("reportEnd").value) document.getElementById("reportEnd").value = todayStr();
+  }
+}
+
+/* ---------- agents management (admin) ---------- */
+async function loadAgentsTable(){
+  await loadAgents();
+  const tbody = document.getElementById("agentsBody");
+  if(!AGENTS.length){
+    tbody.innerHTML = '<tr><td colspan="5" class="muted">No agents yet. Add one above.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = AGENTS.map(a => `
+    <tr>
+      <td><b>${esc(a.username)}</b></td>
+      <td><span class="pill agent">Agent</span></td>
+      <td>${a.entry_count}</td>
+      <td>${a.created_at || "—"}</td>
+      <td><button class="danger" onclick="delAgent(${a.id}, '${esc(a.username)}')">🗑 Delete</button></td>
+    </tr>`).join("");
+}
+
+async function addAgent(){
+  const username = document.getElementById("newAgentUser").value.trim();
+  const password = document.getElementById("newAgentPass").value;
+  if(!username || !password){ toast("❌ User ID and password are required"); return; }
+  try {
+    await api("/api/agents", {method: "POST", body: {username, password}});
+    toast(`✅ Agent "${username}" added`);
+    document.getElementById("newAgentUser").value = "";
+    document.getElementById("newAgentPass").value = "";
+    await loadAgentsTable();
+    await loadAgents();
+  } catch(e){ toast("❌ " + e.message); }
+}
+
+async function delAgent(id, name){
+  if(!confirm(`Delete agent "${name}"? Entries assigned to this agent will become Unassigned.`)) return;
+  try {
+    await api("/api/agents/" + id, {method: "DELETE"});
+    toast("✅ Agent deleted");
+    await loadAgentsTable();
+    await loadAgents();
+    await loadSummary();
+  } catch(e){ toast("❌ " + e.message); }
+}
+
+/* ---------- summary (totals) ---------- */
+async function loadSummary(){
+  const data = await api("/api/summary");
+  document.getElementById("statCount").textContent = data.total_entries;
+  document.getElementById("statBilled").textContent = money(data.total_billed);
+  document.getElementById("statPaid").textContent = money(data.total_paid);
+  document.getElementById("statPending").textContent = money(data.pending);
+  document.getElementById("payBilled").textContent = money(data.total_billed);
+  document.getElementById("payPaid").textContent = money(data.total_paid);
+  document.getElementById("payPending").textContent = money(data.pending);
+  document.getElementById("payCount").textContent = data.total_entries;
+  document.getElementById("payBank").textContent = money(data.by_method.Bank);
+  document.getElementById("payBkash").textContent = money(data.by_method.bKash);
+  document.getElementById("payNagad").textContent = money(data.by_method.Nagad);
+  document.getElementById("payCash").textContent = money(data.by_method.Cash);
+}
+
+/* ---------- multi tax-year chips ---------- */
+const taxYears = [];
+function renderChips(){
+  document.getElementById("yearChips").innerHTML = taxYears.map((y, i) =>
+    `<span class="chip">${esc(y)} <span class="x" onclick="removeYear(${i})">✕</span></span>`
+  ).join("");
+  updateHint();
+}
+function addYear(){
+  const inp = document.getElementById("fTaxYearInput");
+  const v = inp.value.trim();
+  if(!v){ toast("❌ Type a tax year first"); return; }
+  if(taxYears.some(y => y.toLowerCase() === v.toLowerCase())){
+    toast("❌ This tax year is already added"); return;
+  }
+  taxYears.push(v);
+  inp.value = "";
+  renderChips();
+  inp.focus();
+}
+function removeYear(i){ taxYears.splice(i, 1); renderChips(); }
+document.getElementById("addYearBtn").addEventListener("click", addYear);
+document.getElementById("fTaxYearInput").addEventListener("keydown", (e) => {
+  if(e.key === "Enter"){ e.preventDefault(); addYear(); }
+});
+
+/* ---------- entry form (admin) ---------- */
+const typeSelect = document.getElementById("fType");
+function updateHint(){
+  const amt = AMOUNT_BY_TYPE[typeSelect.value];
+  document.getElementById("amountHint").textContent = money(amt);
+  document.getElementById("multiHint").textContent =
+    taxYears.length > 0 ? ` × ${taxYears.length} year(s) = ${money(amt * taxYears.length)}` : "";
+}
+typeSelect.addEventListener("change", updateHint);
+document.getElementById("fDate").valueAsDate = new Date();
+
+document.getElementById("entryForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if(taxYears.length === 0){ toast("❌ Add at least one tax year"); return; }
+
+  const body = {
+    entry_date: document.getElementById("fDate").value,
+    student_name: document.getElementById("fStudent").value,
+    sponsor_name: document.getElementById("fSponsor").value,
+    tin: document.getElementById("fTin").value,
+    tax_type: typeSelect.value,
+    agent: document.getElementById("fAgent").value
+  };
+
+  const created = [];
+  for(const year of taxYears){
+    const data = await api("/api/entry", {method: "POST", body: {...body, tax_year: year}});
+    created.push(data.entry.bill_no);
+  }
+
+  toast(`✅ ${created.length} entry created — ${created.join(", ")}`);
+  e.target.reset();
+  document.getElementById("fAgent").innerHTML = '<option value="">— Unassigned —</option>' +
+    AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+  taxYears.length = 0;
+  renderChips();
+  document.getElementById("fDate").valueAsDate = new Date();
+  await loadEntries();
+  await loadSummary();
+});
+
+/* ---------- payment status helpers ---------- */
+function payInfo(e){
+  const paid = e.paid_amount || 0;
+  const pending = e.amount - paid;
+  let status;
+  if(paid <= 0) status = "unpaid";
+  else if(pending > 0) status = "partial";
+  else status = "paid";
+  return {paid, pending, status};
+}
+function payCell(e){
+  const {paid, pending, status} = payInfo(e);
+  const label = {unpaid: "Unpaid", partial: `Partial ৳${paid}`, paid: `Paid ৳${paid}`}[status];
+  return `<span class="pill ${status}">${label}</span>` +
+    (pending > 0 ? `<span style="font-size:12px;color:#b45309">(pending ${money(pending)})</span>` : "");
+}
+function agentCell(e){
+  return e.agent ? `<span class="pill agent">${esc(e.agent)}</span>` : '<span style="color:#9ca3af">—</span>';
+}
+
+/* ---------- entries / bills tables ---------- */
+async function fetchEntries(q = ""){
+  return api("/api/entries" + (q ? "?q=" + encodeURIComponent(q) : ""));
+}
+
+async function loadEntries(which = "search"){
+  const qSrc = which === "bill" ? document.getElementById("billFilter") : document.getElementById("searchInput");
+  const q = (qSrc ? qSrc.value : "").trim();
+  const data = await fetchEntries(q);
+
+  const tbody = document.getElementById(which === "bill" ? "billsBody" : "entriesBody");
+  tbody.innerHTML = renderRows(data.entries);
+
+  document.getElementById("statCount").textContent = data.count;
+  document.getElementById("statBilled").textContent = money(data.total_amount);
+}
+
+function renderRows(list){
+  if(!list.length) return '<tr><td colspan="11" class="muted">No entries found.</td></tr>';
+  return list.map(e => `
+    <tr>
+      <td><b>${e.bill_no}</b></td>
+      <td>${e.entry_date}</td>
+      <td>${esc(e.student_name)}</td>
+      <td>${esc(e.sponsor_name)}</td>
+      <td>${esc(e.tin)}</td>
+      <td>${esc(e.tax_year)}</td>
+      <td><span class="pill ${e.tax_type}">${TYPE_LABEL[e.tax_type]}</span></td>
+      <td class="money">${money(e.amount)}</td>
+      <td>${payCell(e)}</td>
+      <td>${agentCell(e)}</td>
+      <td style="white-space:nowrap">
+        <button class="ghost" onclick="openBill(${e.id})">Bill</button>
+        ${isAdmin() ? `<button class="danger" onclick="delEntry(${e.id})">🗑</button>` : ""}
+      </td>
+    </tr>`).join("");
+}
+
+function clearSearch(){
+  document.getElementById("searchInput").value = "";
+  loadEntries("search");
+}
+document.getElementById("searchInput").addEventListener("keydown", (e) => {
+  if(e.key === "Enter") loadEntries("search");
+});
+document.getElementById("billFilter").addEventListener("keydown", (e) => {
+  if(e.key === "Enter") loadEntries("bill");
+});
+
+async function delEntry(id){
+  if(!confirm("Delete this entry?")) return;
+  try {
+    await api("/api/entry/" + id, {method: "DELETE"});
+    toast("Entry deleted");
+    await loadEntries("search");
+    await loadEntries("bill");
+    await loadSummary();
+  } catch(e){ toast("❌ " + e.message); }
+}
+
+/* ---------- payments table (admin) ---------- */
+async function loadPayments(){
+  const data = await fetchEntries();
+  const tbody = document.getElementById("paymentsBody");
+  if(!data.entries.length){
+    tbody.innerHTML = '<tr><td colspan="9" class="muted">No entries yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.entries.map(e => {
+    const {paid, pending, status} = payInfo(e);
+    const opts = METHODS.map(m => `<option value="${m}" ${e.payment_method === m ? "selected" : ""}>${m}</option>`).join("");
+    return `
+      <tr>
+        <td><b>${e.bill_no}</b></td>
+        <td>${e.entry_date}</td>
+        <td>${esc(e.student_name)}</td>
+        <td>${agentCell(e)}</td>
+        <td class="money">${money(e.amount)}</td>
+        <td class="money">${money(paid)}</td>
+        <td class="money">${money(pending)}</td>
+        <td><span class="pill ${status}">${status === "paid" ? "Paid" : status === "partial" ? "Partial" : "Unpaid"}</span></td>
+        <td>
+          <div class="pay-cell">
+            <input type="number" class="amt" id="pmtAmt${e.id}" min="0" max="${e.amount}" value="${paid}">
+            <select id="pmtMtd${e.id}">${opts}</select>
+            <button class="teal" onclick="savePayment(${e.id})" style="padding:6px 12px;font-size:12px">Save</button>
+          </div>
+        </td>
+      </tr>`;
+  }).join("");
+}
+
+async function savePayment(entryId){
+  const amount = parseInt(document.getElementById("pmtAmt" + entryId).value, 10);
+  const method = document.getElementById("pmtMtd" + entryId).value;
+  try {
+    await api("/api/payment", {method: "POST", body: {entry_id: entryId, amount, method}});
+    toast("✅ Payment updated");
+    await loadPayments();
+    await loadSummary();
+    await loadEntries("search");
+    await loadEntries("bill");
+  } catch(e){ toast("❌ " + e.message); }
+}
+
+/* ---------- bill modal ---------- */
+async function openBill(id){
+  try {
+    const data = await api("/api/bill/" + id);
+    const b = data.bill;
+    const {paid, pending, status} = payInfo(b);
+    const statusLabel = {unpaid: "Unpaid", partial: "Partial Paid", paid: "Fully Paid"}[status];
+    document.getElementById("billBody").innerHTML = `
+      <div class="bill-row"><span class="k">Bill No</span><span class="v">${b.bill_no}</span></div>
+      <div class="bill-row"><span class="k">Date</span><span class="v">${b.entry_date}</span></div>
+      <div class="bill-row"><span class="k">Student Name</span><span class="v">${esc(b.student_name)}</span></div>
+      <div class="bill-row"><span class="k">Sponsor Name</span><span class="v">${esc(b.sponsor_name)}</span></div>
+      <div class="bill-row"><span class="k">TIN</span><span class="v">${esc(b.tin)}</span></div>
+      <div class="bill-row"><span class="k">Tax Year</span><span class="v">${esc(b.tax_year)}</span></div>
+      <div class="bill-row"><span class="k">Type of Tax</span><span class="v">${TYPE_LABEL[b.tax_type]}</span></div>
+      <div class="bill-row"><span class="k">Agent</span><span class="v">${b.agent ? esc(b.agent) : "—"}</span></div>
+      <div class="bill-total">
+        <div>
+          <div class="k">TOTAL</div>
+          <div class="w">${enWords(b.amount)} Taka</div>
+        </div>
+        <div class="amt">${money(b.amount)}</div>
+      </div>
+      <div class="pay-box">
+        <h4>Payment Status</h4>
+        <div class="pay-status-row"><span>Status</span><b>${statusLabel}</b></div>
+        <div class="pay-status-row"><span>Total Billed</span><b>${money(b.amount)}</b></div>
+        <div class="pay-status-row"><span>Paid</span><b>${money(paid)}</b></div>
+        <div class="pay-status-row"><span>Pending</span><b>${money(pending)}</b></div>
+        <div class="pay-status-row"><span>Paid via</span><b>${b.payment_method || "—"}</b></div>
+        ${isAdmin() ? `
+          <div class="pay-form">
+            <label>Paid Amount (max ${b.amount})
+              <input type="number" id="billPayAmt" min="0" max="${b.amount}" value="${paid}">
+            </label>
+            <label>Method
+              <select id="billPayMtd">
+                ${METHODS.map(m => `<option value="${m}" ${b.payment_method === m ? "selected" : ""}>${m}</option>`).join("")}
+              </select>
+            </label>
+            <div class="full">
+              <button class="teal" onclick="saveBillPayment(${b.id})">💾 Update Payment</button>
+            </div>
+          </div>` : `
+          <div style="font-size:12.5px;color:#6b7280;margin-top:8px">Agent view is read-only — only Admin can update payments.</div>`}
+      </div>
+      <div class="bill-note">SOLVICA GROUP · TAX FILE BILL</div>
+    `;
+    document.getElementById("billModal").classList.add("open");
+  } catch(e){ toast("❌ " + e.message); }
+}
+function closeBill(){ document.getElementById("billModal").classList.remove("open"); }
+document.getElementById("billModal").addEventListener("click", (e) => {
+  if(e.target.id === "billModal") closeBill();
+});
+
+async function saveBillPayment(entryId){
+  const amount = parseInt(document.getElementById("billPayAmt").value, 10);
+  const method = document.getElementById("billPayMtd").value;
+  try {
+    await api("/api/payment", {method: "POST", body: {entry_id: entryId, amount, method}});
+    toast("✅ Payment updated");
+    await loadSummary();
+    await loadPayments();
+    openBill(entryId);
+  } catch(e){ toast("❌ " + e.message); }
+}
+
+/* ---------- report (date range + agent filter) ---------- */
+document.getElementById("reportStart").value = todayStr();
+document.getElementById("reportEnd").value = todayStr();
+
+async function loadReport(){
+  const start = document.getElementById("reportStart").value;
+  const end = document.getElementById("reportEnd").value;
+  const agent = document.getElementById("reportAgent").value;
+  if(!start || !end){ toast("❌ Select both start date and end date"); return; }
+  if(start > end){ toast("❌ Start date cannot be after end date"); return; }
+  try {
+    const url = "/api/report?type=range&start=" + encodeURIComponent(start) +
+                "&end=" + encodeURIComponent(end) +
+                (agent ? "&agent=" + encodeURIComponent(agent) : "");
+    const data = await api(url);
+    document.getElementById("reportWrap").style.display = "block";
+    const tot = document.getElementById("reportTotal");
+    tot.style.display = "block";
+    const agentLabel = agent ? ` · Agent: <b>${esc(agent)}</b>` : " · All agents";
+    tot.innerHTML = `Date Range Report (<b>${data.value}</b>)${agentLabel}: <b>${data.count}</b> entries · Total: <b>${money(data.total_amount)}</b>`;
+
+    // agent-wise summary
+    const sa = document.getElementById("reportAgentSummary");
+    const agents = Object.keys(data.by_agent);
+    sa.style.display = agents.length ? "block" : "none";
+    sa.innerHTML = agents.length ? `
+      <div class="agent-summary">
+        <h3>📊 Agent-wise Summary</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Agent</th><th>Entries</th><th>Billed</th><th>Paid</th><th>Pending</th></tr></thead>
+            <tbody>
+              ${agents.map(a => {
+                const g = data.by_agent[a];
+                return `<tr>
+                  <td><b>${esc(a)}</b></td>
+                  <td>${g.entries}</td>
+                  <td class="money">${money(g.billed)}</td>
+                  <td class="money">${money(g.paid)}</td>
+                  <td class="money">${money(g.pending)}</td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>` : "";
+
+    document.getElementById("reportBody").innerHTML = renderRows(data.entries);
+  } catch(e){ toast("❌ " + e.message); }
+}
+function loadReportToday(){
+  document.getElementById("reportStart").value = todayStr();
+  document.getElementById("reportEnd").value = todayStr();
+  loadReport();
+}
+
+/* ---------- boot ---------- */
+(async function boot(){
+  try {
+    const data = await api("/api/me");
+    ME = data.user;
+    hideLogin();
+    initApp();
+  } catch(e) {
+    showLogin();
+  }
+})();
+</script>
+</body>
+</html>
