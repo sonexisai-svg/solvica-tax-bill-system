@@ -23,7 +23,9 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 HOST = "0.0.0.0"
-PORT = 8000
+# Use the PORT environment variable when provided (e.g. Render, Railway, Fly),
+# defaulting to 8000 for local runs.
+PORT = int(os.environ.get("PORT", "8000"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "tax_bills.db")
 INDEX_PATH = os.path.join(BASE_DIR, "index.html")
