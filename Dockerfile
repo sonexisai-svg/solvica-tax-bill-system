@@ -2,7 +2,7 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY server.py core.py app.py index.html ./
+COPY server.py core.py app.py index.html logo.png ./
 
 EXPOSE 8000
 

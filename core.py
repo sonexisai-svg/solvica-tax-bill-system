@@ -190,6 +190,15 @@ def handle_request(method, path, query, headers, body=b""):
         with open(INDEX_PATH, "r", encoding="utf-8") as f:
             return _html(f.read())
 
+    # ---------- static assets (logo) ----------
+    if method == "GET" and path == "/logo.png":
+        logo_path = os.path.join(BASE_DIR, "logo.png")
+        if os.path.exists(logo_path):
+            with open(logo_path, "rb") as f:
+                data = f.read()
+            return 200, [("Content-Type", "image/png")], data
+        return _json(404, {"error": "Logo not found"})
+
     # ---------- login (no auth required) ----------
     if method == "POST" and path == "/api/login":
         try:
