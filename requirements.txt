@@ -1,0 +1,4 @@
+# SOLVICA GROUP Tax File Bill System — server runs on Python standard library only.
+# No third-party packages are required.
+#
+# (Python 3.8+ is required. The app uses http.server + sqlite3 from the stdlib.)

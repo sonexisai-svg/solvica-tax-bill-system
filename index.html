@@ -36,36 +36,98 @@
   section.active { display: block; }
   @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-  /* Login screen — single panel */
+  /* Login screen — premium split-screen */
   #loginScreen {
-    position: fixed; inset: 0; background: linear-gradient(135deg, #1e3a8a, #2563eb);
-    z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px;
+    position: fixed; inset: 0; z-index: 100; display: flex; overflow: hidden;
+    background: #eef2f7;
   }
   #loginScreen.hidden { display: none; }
-  .login-wrap { width: 100%; max-width: 420px; }
+  .login-brand {
+    flex: 1.1; position: relative; color: #fff; overflow: hidden;
+    background: linear-gradient(135deg, #0f1e3d 0%, #1e3a8a 45%, #1d4ed8 100%);
+    display: flex; flex-direction: column; justify-content: center; padding: 56px 52px;
+  }
+  .login-brand::before {
+    content: ""; position: absolute; width: 420px; height: 420px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(96,165,250,.28), transparent 65%);
+    top: -120px; right: -120px;
+  }
+  .login-brand::after {
+    content: ""; position: absolute; width: 320px; height: 320px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(37,99,235,.30), transparent 65%);
+    bottom: -100px; left: -80px;
+  }
+  .brand-inner { position: relative; z-index: 1; max-width: 420px; }
+  .brand-mark {
+    width: 58px; height: 58px; border-radius: 15px; display: flex; align-items: center;
+    justify-content: center; font-size: 28px; font-weight: 800; letter-spacing: 1px;
+    background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); margin-bottom: 26px;
+  }
+  .login-brand h2 { font-size: 30px; letter-spacing: 1px; margin-bottom: 12px; }
+  .login-brand .brand-sub { font-size: 13px; opacity: .85; letter-spacing: 3px; margin-bottom: 28px; }
+  .login-brand .brand-desc { font-size: 15px; line-height: 1.85; opacity: .92; margin-bottom: 34px; }
+  .brand-feats { display: flex; flex-direction: column; gap: 12px; position: relative; z-index: 1; }
+  .brand-feat { display: flex; align-items: center; gap: 10px; font-size: 14px; opacity: .95; }
+  .brand-feat .fi {
+    width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center;
+    justify-content: center; font-size: 15px; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.22); flex-shrink: 0;
+  }
+  .login-form-side {
+    flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 24px;
+  }
+  .login-wrap { width: 100%; max-width: 400px; }
   .login-card {
-    background: #fff; border-radius: 16px; padding: 36px 32px;
-    box-shadow: 0 14px 50px rgba(0,0,0,.35);
+    background: #fff; border-radius: 18px; padding: 38px 34px;
+    box-shadow: 0 18px 60px rgba(15,23,42,.14);
   }
-  .login-card .logo { text-align: center; margin-bottom: 22px; }
-  .login-card .logo h2 { font-size: 24px; color: #1e3a8a; letter-spacing: 1px; }
-  .login-card .logo p { font-size: 12.5px; color: #6b7280; letter-spacing: 2px; margin-top: 5px; }
-  .login-card label { display: block; font-size: 13px; color: #374151; margin-bottom: 6px; font-weight: 600; }
-  .login-card input {
-    width: 100%; padding: 12px 14px; border: 1px solid #d1d5db; border-radius: 9px;
-    font-size: 14.5px; font-family: inherit; margin-bottom: 16px;
+  .login-card .logo { text-align: center; margin-bottom: 24px; }
+  .login-card .logo .dot {
+    width: 46px; height: 46px; border-radius: 13px; margin: 0 auto 14px;
+    background: linear-gradient(135deg, #1d4ed8, #2563eb); display: flex;
+    align-items: center; justify-content: center; font-size: 22px; color: #fff; font-weight: 800;
   }
-  .login-card input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+  .login-card .logo h3 { font-size: 21px; color: #111827; }
+  .login-card .logo p { font-size: 12.5px; color: #6b7280; letter-spacing: 1.5px; margin-top: 5px; }
+  .login-card label { display: block; font-size: 13px; color: #374151; margin-bottom: 7px; font-weight: 600; }
+  .login-card .input-wrap { position: relative; margin-bottom: 16px; }
+  .login-card .input-wrap .ico-in {
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    font-size: 16px; color: #9ca3af; pointer-events: none;
+  }
+  .login-card .input-wrap input {
+    width: 100%; padding: 12px 14px 12px 42px; border: 1.5px solid #e5e7eb; border-radius: 10px;
+    font-size: 14.5px; font-family: inherit; background: #f8fafc; transition: all .15s;
+  }
+  .login-card .input-wrap input:focus {
+    outline: none; border-color: #2563eb; background: #fff;
+    box-shadow: 0 0 0 4px rgba(37,99,235,.12);
+  }
+  .login-card .input-wrap.has-btn input { padding-right: 46px; }
+  .login-card .toggle-pass {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; cursor: pointer; font-size: 15px; color: #9ca3af; padding: 4px;
+  }
+  .login-card .toggle-pass:hover { color: #2563eb; }
   .login-card button {
-    width: 100%; padding: 13px; border: none; border-radius: 9px; cursor: pointer;
-    font-size: 15.5px; font-weight: 700; font-family: inherit; color: #fff;
+    width: 100%; padding: 13.5px; border: none; border-radius: 10px; cursor: pointer;
+    font-size: 15.5px; font-weight: 700; font-family: inherit; color: #fff; margin-top: 4px;
     background: linear-gradient(135deg, #1d4ed8, #2563eb);
+    box-shadow: 0 8px 22px rgba(37,99,235,.32); transition: filter .15s, transform .05s;
   }
   .login-card button:hover { filter: brightness(1.12); }
-  .login-err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 9px;
+  .login-card button:active { transform: translateY(1px); }
+  .login-err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 10px;
     padding: 10px 12px; font-size: 13px; margin-bottom: 16px; display: none; }
   .login-err.show { display: block; }
-  .login-hint { text-align: center; font-size: 12px; color: #9ca3af; margin-top: 18px; }
+  .login-hint { text-align: center; font-size: 12.5px; color: #9ca3af; margin-top: 20px; }
+  .login-foot { text-align: center; font-size: 11.5px; color: #cbd5e1; margin-top: 26px; }
+
+  @media (max-width: 860px) {
+    .login-brand { display: none; }
+    #loginScreen { background: linear-gradient(135deg, #1e3a8a, #2563eb); }
+    .login-card { box-shadow: 0 14px 40px rgba(0,0,0,.3); }
+  }
 
   /* Stats */
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 14px; margin-bottom: 20px; }
@@ -223,23 +285,51 @@
 </head>
 <body>
 
-<!-- ================= LOGIN SCREEN (single panel) ================= -->
+<!-- ================= LOGIN SCREEN (premium split-screen) ================= -->
 <div id="loginScreen">
-  <div class="login-wrap">
-    <div class="login-card">
-      <div class="logo">
-        <h2>SOLVICA GROUP</h2>
-        <p>TAX FILE BILL SYSTEM</p>
+  <!-- Brand / hero panel -->
+  <div class="login-brand">
+    <div class="brand-inner">
+      <div class="brand-mark">SG</div>
+      <h2>SOLVICA GROUP</h2>
+      <div class="brand-sub">TAX FILE BILL SYSTEM</div>
+      <div class="brand-desc">A complete online tax billing platform for managing entries, agent-wise reports and payments — secure, fast and always accessible.</div>
+      <div class="brand-feats">
+        <div class="brand-feat"><span class="fi">🔐</span> Admin &amp; agent login with role-based access</div>
+        <div class="brand-feat"><span class="fi">🧾</span> Auto tax-file bills with online / real / zero entries</div>
+        <div class="brand-feat"><span class="fi">📊</span> Date range &amp; agent-wise reports</div>
+        <div class="brand-feat"><span class="fi">💰</span> Payment tracking via Bank / bKash / Nagad / Cash</div>
       </div>
-      <div class="login-err" id="loginErr"></div>
-      <form onsubmit="return false">
-        <label>User ID</label>
-        <input type="text" id="loginUser" placeholder="Enter your user ID" autocomplete="username">
-        <label>Password</label>
-        <input type="password" id="loginPass" placeholder="Enter your password" autocomplete="current-password">
-        <button type="submit" onclick="doLogin()">Login</button>
-      </form>
-      <div class="login-hint">Enter your user ID &amp; password — you will be taken to your panel automatically</div>
+    </div>
+  </div>
+
+  <!-- Login form panel -->
+  <div class="login-form-side">
+    <div class="login-wrap">
+      <div class="login-card">
+        <div class="logo">
+          <div class="dot">SG</div>
+          <h3>Welcome back</h3>
+          <p>SIGN IN TO YOUR ACCOUNT</p>
+        </div>
+        <div class="login-err" id="loginErr"></div>
+        <form onsubmit="return false">
+          <label>User ID</label>
+          <div class="input-wrap">
+            <span class="ico-in">👤</span>
+            <input type="text" id="loginUser" placeholder="Enter your user ID" autocomplete="username">
+          </div>
+          <label>Password</label>
+          <div class="input-wrap has-btn">
+            <span class="ico-in">🔒</span>
+            <input type="password" id="loginPass" placeholder="Enter your password" autocomplete="current-password">
+            <button type="button" class="toggle-pass" onclick="togglePass()" title="Show / hide">👁</button>
+          </div>
+          <button type="submit" onclick="doLogin()">Login</button>
+        </form>
+        <div class="login-hint">Enter your user ID &amp; password — you will be taken to your panel automatically</div>
+        <div class="login-foot">© SOLVICA GROUP · Tax File Bill System</div>
+      </div>
     </div>
   </div>
 </div>
@@ -563,6 +653,11 @@ function hideLogin(){
   document.getElementById("loginScreen").classList.add("hidden");
   document.getElementById("appHeader").style.display = "flex";
   document.getElementById("appMain").style.display = "block";
+}
+
+function togglePass(){
+  const inp = document.getElementById("loginPass");
+  inp.type = inp.type === "password" ? "text" : "password";
 }
 
 function doLogin(){
