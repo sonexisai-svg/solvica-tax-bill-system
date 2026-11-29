@@ -1046,7 +1046,7 @@ function renderRows(list){
       <td>${agentCell(e)}</td>
       <td style="white-space:nowrap">
         <button class="ghost" onclick="openBill(${e.id})">Bill</button>
-        ${isAdmin() ? `<button class="danger" onclick="delEntry(${e.id})">🗑</button>` : ""}
+        ${isAdmin() ? `<button class="danger" onclick="delEntry(${e.id})">Delete</button>` : ""}
       </td>
     </tr>`).join("");
 }
