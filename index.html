@@ -701,7 +701,16 @@ function doLogout(){
 let AGENTS = []; // [{id, username, ...}]
 
 async function loadAgents(){
-  if(!isAdmin()){ AGENTS = []; return; }
+  const rp = document.getElementById("reportAgent");
+  if(!isAdmin()){
+    // agent: report agent filter locked to own username only — no "All Agents"
+    AGENTS = [];
+    if(rp){
+      rp.innerHTML = `<option value="${esc(ME.username)}">${esc(ME.username)} (own only)</option>`;
+      rp.disabled = true;
+    }
+    return;
+  }
   try {
     const data = await api("/api/agents");
     AGENTS = data.agents;
@@ -716,10 +725,10 @@ async function loadAgents(){
     be.innerHTML = '<option value="">— Unassigned —</option>' +
       AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
   }
-  // report agent filter
-  const rp = document.getElementById("reportAgent");
+  // report agent filter (admin: all agents)
   rp.innerHTML = '<option value="">All Agents</option>' +
     AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+  rp.disabled = false;
 }
 
 function initApp(){

@@ -133,7 +133,11 @@ def row_dict(r):
 
 def _json(code, obj, set_cookie=None):
     body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-    headers = [("Content-Type", "application/json; charset=utf-8")]
+    headers = [
+        ("Content-Type", "application/json; charset=utf-8"),
+        ("Cache-Control", "no-cache, no-store, must-revalidate"),
+        ("Pragma", "no-cache"),
+    ]
     if set_cookie:
         headers.append(("Set-Cookie", set_cookie))
     return code, headers, body
