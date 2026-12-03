@@ -1277,6 +1277,8 @@ async function loadPayments(){
   const pmtAgent = document.getElementById("pmtAgent");
   pmtAgent.innerHTML = '<option value="">— Select agent —</option>' +
     AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+  // restore the currently selected agent so the selection is not reset
+  if(CURRENT_PMT_AGENT) pmtAgent.value = CURRENT_PMT_AGENT;
   if(!document.getElementById("pmtDate").value) document.getElementById("pmtDate").value = todayStr();
 
   if(!CURRENT_PMT_AGENT){
