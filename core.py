@@ -117,6 +117,21 @@ def init_db():
             ("rafat", 1000, 800, datetime.now().isoformat(timespec="seconds")),
         )
 
+    # agent-wise payment records (payment is agent-wide, not per-file)
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            agent TEXT NOT NULL,
+            amount INTEGER NOT NULL,
+            method TEXT NOT NULL,
+            payment_date TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    db.execute("CREATE INDEX IF NOT EXISTS idx_payments_agent ON payments(agent)")
+
     db.execute("CREATE INDEX IF NOT EXISTS idx_entries_date ON entries(entry_date)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_entries_agent ON entries(agent)")
 
@@ -512,6 +527,63 @@ def handle_request(method, path, query, headers, body=b""):
             db.close()
             return _json(200, {"rates": rates})
 
+        # list agent-wise payment records (admin: any agent; agent: own only)
+        if path == "/api/payments":
+            db = get_db()
+            if user["role"] == "agent":
+                rows = db.execute(
+                    "SELECT * FROM payments WHERE agent = ? ORDER BY payment_date DESC, id DESC",
+                    (user["username"],),
+                ).fetchall()
+            else:
+                agent_filter = (qs.get("agent", [""])[0] or "").strip()
+                if agent_filter:
+                    rows = db.execute(
+                        "SELECT * FROM payments WHERE agent = ? ORDER BY payment_date DESC, id DESC",
+                        (agent_filter,),
+                    ).fetchall()
+                else:
+                    rows = db.execute(
+                        "SELECT * FROM payments ORDER BY payment_date DESC, id DESC"
+                    ).fetchall()
+            db.close()
+            return _json(200, {"payments": [row_dict(r) for r in rows]})
+
+        # agent bill breakdown: each bill with due, plus totals
+        if path == "/api/payments/breakdown":
+            agent = (qs.get("agent", [""])[0] or "").strip()
+            if user["role"] == "agent":
+                agent = user["username"]
+            if not agent:
+                return _json(400, {"error": "agent is required"})
+            db = get_db()
+            if user["role"] == "admin" and not db.execute(
+                "SELECT 1 FROM users WHERE username = ? AND role = 'agent'", (agent,)
+            ).fetchone():
+                db.close()
+                return _json(404, {"error": f"Agent '{agent}' not found"})
+            bills = [row_dict(b) for b in db.execute(
+                "SELECT * FROM entries WHERE agent = ? ORDER BY entry_date, id",
+                (agent,),
+            ).fetchall()]
+            for b in bills:
+                b["due"] = b["amount"] - b["paid_amount"]
+            total_billed = sum(b["amount"] for b in bills)
+            total_paid = sum(b["paid_amount"] for b in bills)
+            payments = db.execute(
+                "SELECT * FROM payments WHERE agent = ? ORDER BY payment_date DESC, id DESC",
+                (agent,),
+            ).fetchall()
+            db.close()
+            return _json(200, {
+                "agent": agent,
+                "bills": bills,
+                "payments": [row_dict(p) for p in payments],
+                "total_billed": total_billed,
+                "total_paid": total_paid,
+                "total_due": total_billed - total_paid,
+            })
+
         return _json(404, {"error": "Not found"})
 
     # ================= POST =================
@@ -669,33 +741,76 @@ def handle_request(method, path, query, headers, body=b""):
                 data = json.loads(body.decode("utf-8")) if body else {}
             except Exception:
                 return _json(400, {"error": "Invalid JSON body"})
-            entry_id = data.get("entry_id")
+            # agent-wise payment: amount is applied across the agent's bills
+            agent = (data.get("agent") or "").strip()
             method = (data.get("method") or "").strip()
+            if not agent:
+                return _json(400, {"error": "agent is required (payment is agent-wise)"})
             if method not in PAYMENT_METHODS:
                 return _json(400, {"error": "method must be one of: " + ", ".join(PAYMENT_METHODS)})
             try:
                 amount = int(data.get("amount"))
             except (TypeError, ValueError):
                 return _json(400, {"error": "amount must be a number"})
-            if amount < 0:
-                return _json(400, {"error": "amount cannot be negative"})
+            if amount <= 0:
+                return _json(400, {"error": "amount must be greater than 0"})
+            payment_date = (data.get("payment_date") or "").strip()
+            if payment_date:
+                try:
+                    payment_date = datetime.strptime(payment_date, "%Y-%m-%d").date().isoformat()
+                except ValueError:
+                    return _json(400, {"error": "payment_date must be YYYY-MM-DD"})
+            else:
+                payment_date = date.today().isoformat()
 
             db = get_db()
-            row = db.execute("SELECT * FROM entries WHERE id = ?", (entry_id,)).fetchone()
-            if row is None:
+            agents = _agent_usernames(db)
+            if agent not in agents:
                 db.close()
-                return _json(404, {"error": "Bill not found"})
-            if amount > row["amount"]:
-                db.close()
-                return _json(400, {"error": "Paid amount cannot exceed bill amount"})
+                return _json(400, {"error": f"Agent '{agent}' does not exist"})
+
+            # waterfall: apply payment to agent's unpaid bills, oldest first
+            remaining = amount
+            allocated = []  # [{id, bill_no, amount_before, amount_after, allocated}]
+            pending_rows = db.execute(
+                "SELECT id, bill_no, amount, paid_amount FROM entries "
+                "WHERE agent = ? AND paid_amount < amount "
+                "ORDER BY entry_date, id",
+                (agent,),
+            ).fetchall()
+            for r in pending_rows:
+                if remaining <= 0:
+                    break
+                due = r["amount"] - r["paid_amount"]
+                alloc = min(due, remaining)
+                new_paid = r["paid_amount"] + alloc
+                db.execute(
+                    "UPDATE entries SET paid_amount = ?, payment_method = ? WHERE id = ?",
+                    (new_paid, method, r["id"]),
+                )
+                allocated.append({
+                    "id": r["id"],
+                    "bill_no": r["bill_no"],
+                    "amount_before": r["paid_amount"],
+                    "amount_after": new_paid,
+                    "allocated": alloc,
+                })
+                remaining -= alloc
+
+            created_at = datetime.now().isoformat(timespec="seconds")
             db.execute(
-                "UPDATE entries SET paid_amount = ?, payment_method = ? WHERE id = ?",
-                (amount, method, entry_id),
+                "INSERT INTO payments (agent, amount, method, payment_date, created_at) VALUES (?, ?, ?, ?, ?)",
+                (agent, amount, method, payment_date, created_at),
             )
             db.commit()
-            row = db.execute("SELECT * FROM entries WHERE id = ?", (entry_id,)).fetchone()
             db.close()
-            return _json(200, {"ok": True, "entry": row_dict(row)})
+            return _json(200, {
+                "ok": True,
+                "agent": agent,
+                "amount": amount,
+                "allocated": allocated,
+                "remaining_unallocated": remaining,
+            })
 
         if path == "/api/agents":
             if user["role"] != "admin":

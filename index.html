@@ -525,7 +525,8 @@
   <!-- PAYMENTS (admin only) -->
   <section id="payments">
     <div class="panel">
-      <h2>💰 Payments</h2>
+      <h2>💰 Payments — Agent-wise</h2>
+      <p class="muted" style="margin:-6px 0 14px">Payments are recorded per agent (not per file). Each payment is applied to the agent's outstanding bills — oldest first — and the due (remaining) for each bill is shown.</p>
       <div class="stats" style="margin-bottom:16px">
         <div class="stat purple"><div class="label">Total Billed</div><div class="value" id="payBilled">৳0</div></div>
         <div class="stat green"><div class="label">Total Paid</div><div class="value" id="payPaid">৳0</div></div>
@@ -538,17 +539,50 @@
         <div class="stat"><div class="label">Paid via Nagad</div><div class="value" id="payNagad">৳0</div></div>
         <div class="stat"><div class="label">Paid via Cash</div><div class="value" id="payCash">৳0</div></div>
       </div>
+
+      <div class="panel" style="box-shadow:none;background:#f8fafc;border:1px dashed #c7d2fe;margin-bottom:18px">
+        <h2 style="border:none;padding:0;margin-bottom:12px">➕ Add Agent-wise Payment</h2>
+        <div class="search-bar" style="margin-bottom:0;flex-wrap:wrap">
+          <select id="pmtAgent"></select>
+          <input type="date" id="pmtDate">
+          <input type="number" id="pmtAmt" min="1" step="1" placeholder="Amount (৳)">
+          <select id="pmtMethod">
+            <option value="Bank">Bank</option>
+            <option value="bKash">bKash</option>
+            <option value="Nagad">Nagad</option>
+            <option value="Cash">Cash</option>
+          </select>
+          <button class="primary" onclick="savePayment()">➕ Add Payment</button>
+        </div>
+      </div>
+
+      <div class="stats" style="margin-bottom:16px" id="agentSummaryWrap">
+        <div class="stat" id="agentSummaryBox"><div class="label">Agent Summary</div><div class="value" style="font-size:13px">Select an agent</div></div>
+      </div>
+
+      <h3 style="margin:0 0 8px">📋 Bill Due Breakdown</h3>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Bill No</th><th>Date</th><th>Student</th><th>Agent</th><th>Bill Amount</th>
-              <th>Paid</th><th>Pending</th><th>Status</th>
-              <th>Update Payment</th>
+              <th>Bill No</th><th>Date</th><th>Student</th><th>Bill Amount</th>
+              <th>Paid</th><th>Due (Remaining)</th><th>Status</th>
             </tr>
           </thead>
           <tbody id="paymentsBody">
-            <tr><td colspan="9" class="muted">Loading…</td></tr>
+            <tr><td colspan="7" class="muted">Select an agent above to see bill due breakdown.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 style="margin:20px 0 8px">📜 Payment History</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Agent</th><th>Method</th><th>Amount</th></tr>
+          </thead>
+          <tbody id="paymentsHistoryBody">
+            <tr><td colspan="4" class="muted">No payments yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1234,51 +1268,101 @@ async function delEntry(id){
   } catch(e){ toast("❌ " + e.message); }
 }
 
-/* ---------- payments table (admin) ---------- */
+/* ---------- payments: agent-wise (admin) ---------- */
+let CURRENT_PMT_AGENT = "";
 async function loadPayments(){
-  const data = await fetchEntries();
-  const tbody = document.getElementById("paymentsBody");
-  if(!data.entries.length){
-    tbody.innerHTML = '<tr><td colspan="9" class="muted">No entries yet.</td></tr>';
+  // populate agent dropdown for payment form
+  const pmtAgent = document.getElementById("pmtAgent");
+  pmtAgent.innerHTML = '<option value="">— Select agent —</option>' +
+    AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join("");
+  if(!document.getElementById("pmtDate").value) document.getElementById("pmtDate").value = todayStr();
+
+  if(!CURRENT_PMT_AGENT){
+    document.getElementById("paymentsBody").innerHTML = '<tr><td colspan="7" class="muted">Select an agent to see bill due breakdown.</td></tr>';
+    await loadPaymentHistory();
     return;
   }
-  tbody.innerHTML = data.entries.map(e => {
-    const {paid, pending, status} = payInfo(e);
-    const opts = METHODS.map(m => `<option value="${m}" ${e.payment_method === m ? "selected" : ""}>${m}</option>`).join("");
+  try {
+    const data = await api("/api/payments/breakdown?agent=" + encodeURIComponent(CURRENT_PMT_AGENT));
+    renderAgentSummary(data);
+    renderBillDue(data.bills);
+    await loadPaymentHistory();
+  } catch(e){ toast("❌ " + e.message); }
+}
+
+function renderAgentSummary(data){
+  const box = document.getElementById("agentSummaryBox");
+  box.innerHTML = `<div class="label">${esc(data.agent)} — Summary</div>
+    <div class="value" style="font-size:13px">Billed ${money(data.total_billed)} · Paid ${money(data.total_paid)} · Due ${money(data.total_due)}</div>`;
+}
+
+function renderBillDue(bills){
+  const tbody = document.getElementById("paymentsBody");
+  if(!bills.length){
+    tbody.innerHTML = '<tr><td colspan="7" class="muted">No bills for this agent yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = bills.map(e => {
+    const due = e.due;
+    const status = e.paid_amount <= 0 ? "unpaid" : (due > 0 ? "partial" : "paid");
+    const statusLabel = status === "paid" ? "Paid" : status === "partial" ? "Partial" : "Unpaid";
     return `
       <tr>
         <td><b>${e.bill_no}</b></td>
         <td>${e.entry_date}</td>
         <td>${esc(e.student_name)}</td>
-        <td>${agentCell(e)}</td>
         <td class="money">${money(e.amount)}</td>
-        <td class="money">${money(paid)}</td>
-        <td class="money">${pending > 0 ? money(pending) : '<span style="color:#9ca3af">—</span>'}</td>
-        <td><span class="pill ${status}">${status === "paid" ? "Paid" : status === "partial" ? "Partial" : "Unpaid"}</span></td>
-        <td>
-          <div class="pay-cell">
-            <input type="number" class="amt" id="pmtAmt${e.id}" min="0" max="${e.amount}" value="${paid}">
-            <select id="pmtMtd${e.id}">${opts}</select>
-            <button class="teal" onclick="savePayment(${e.id})" style="padding:6px 12px;font-size:12px">Save</button>
-            ${isAdmin() ? `<button class="ghost" onclick="openEdit(${e.id})" style="padding:6px 12px;font-size:12px;color:#1d4ed8">Edit</button><button class="danger" onclick="delEntry(${e.id})" style="padding:6px 12px;font-size:12px">Delete</button>` : ""}
-          </div>
-        </td>
+        <td class="money">${money(e.paid_amount)}</td>
+        <td class="money">${due > 0 ? money(due) : '<span style="color:#16a34a">—</span>'}</td>
+        <td><span class="pill ${status}">${statusLabel}</span></td>
       </tr>`;
   }).join("");
 }
 
-async function savePayment(entryId){
-  const amount = parseInt(document.getElementById("pmtAmt" + entryId).value, 10);
-  const method = document.getElementById("pmtMtd" + entryId).value;
+async function loadPaymentHistory(){
+  const tbody = document.getElementById("paymentsHistoryBody");
   try {
-    await api("/api/payment", {method: "POST", body: {entry_id: entryId, amount, method}});
-    toast("✅ Payment updated");
+    const data = await api("/api/payments");
+    if(!data.payments.length){
+      tbody.innerHTML = '<tr><td colspan="4" class="muted">No payments yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.payments.map(p => `
+      <tr>
+        <td>${p.payment_date}</td>
+        <td>${esc(p.agent)}</td>
+        <td>${esc(p.method)}</td>
+        <td class="money">${money(p.amount)}</td>
+      </tr>`).join("");
+  } catch(e){ tbody.innerHTML = '<tr><td colspan="4" class="muted">—</td></tr>'; }
+}
+
+async function savePayment(){
+  const agent = document.getElementById("pmtAgent").value;
+  const amountRaw = document.getElementById("pmtAmt").value;
+  const method = document.getElementById("pmtMethod").value;
+  const date = document.getElementById("pmtDate").value;
+  if(!agent){ toast("❌ Select an agent"); return; }
+  if(!amountRaw || parseInt(amountRaw, 10) <= 0){ toast("❌ Enter a valid amount"); return; }
+  try {
+    const data = await api("/api/payment", {method: "POST", body: {
+      agent, amount: parseInt(amountRaw, 10), method, payment_date: date
+    }});
+    const alloc = data.allocated.map(a => `${a.bill_no}: +${money(a.allocated)}`).join(", ");
+    toast(`✅ ${money(data.amount)} paid to ${agent}${alloc ? " — " + alloc : ""}`);
+    document.getElementById("pmtAmt").value = "";
+    CURRENT_PMT_AGENT = agent;
     await loadPayments();
     await loadSummary();
     await loadEntries("search");
     await loadToday();
   } catch(e){ toast("❌ " + e.message); }
 }
+// when the agent dropdown changes, show that agent's bill due breakdown
+document.getElementById("pmtAgent").addEventListener("change", (e) => {
+  CURRENT_PMT_AGENT = e.target.value;
+  loadPayments();
+});
 
 /* ---------- bill modal ---------- */
 async function openBill(id){
@@ -1310,21 +1394,10 @@ async function openBill(id){
         <div class="pay-status-row"><span>Paid</span><b>${money(paid)}</b></div>
         ${pending > 0 ? `<div class="pay-status-row"><span>Pending</span><b>${money(pending)}</b></div>` : ""}
         <div class="pay-status-row"><span>Paid via</span><b>${b.payment_method || "—"}</b></div>
-        ${isAdmin() ? `
-          <div class="pay-form">
-            <label>Paid Amount (max ${b.amount})
-              <input type="number" id="billPayAmt" min="0" max="${b.amount}" value="${paid}">
-            </label>
-            <label>Method
-              <select id="billPayMtd">
-                ${METHODS.map(m => `<option value="${m}" ${b.payment_method === m ? "selected" : ""}>${m}</option>`).join("")}
-              </select>
-            </label>
-            <div class="full">
-              <button class="teal" onclick="saveBillPayment(${b.id})">💾 Update Payment</button>
-            </div>
-          </div>` : `
-          <div style="font-size:12.5px;color:#6b7280;margin-top:8px">Agent view is read-only — only Admin can update payments.</div>`}
+        ${pending > 0 ? `<div class="pay-status-row"><span>Due (Remaining)</span><b>${money(pending)}</b></div>` : ""}
+        <div style="font-size:12.5px;color:#6b7280;margin-top:10px">
+          Payments are recorded <b>agent-wise</b> (not per file). To record a payment for this agent, go to the <b>Payments</b> panel.
+        </div>
       </div>
       <div class="bill-note">SOLVICA GROUP · TAX FILE BILL</div>
     `;
@@ -1392,18 +1465,6 @@ async function saveEdit(){
     await loadPayments();
     await loadSummary();
     await loadToday();
-  } catch(e){ toast("❌ " + e.message); }
-}
-
-async function saveBillPayment(entryId){
-  const amount = parseInt(document.getElementById("billPayAmt").value, 10);
-  const method = document.getElementById("billPayMtd").value;
-  try {
-    await api("/api/payment", {method: "POST", body: {entry_id: entryId, amount, method}});
-    toast("✅ Payment updated");
-    await loadSummary();
-    await loadPayments();
-    openBill(entryId);
   } catch(e){ toast("❌ " + e.message); }
 }
 
