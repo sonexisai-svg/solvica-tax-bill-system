@@ -798,4 +798,107 @@ def handle_request(method, path, query, headers, body=b""):
 
         return _json(404, {"error": "Not found"})
 
+    # ================= PUT (edit entry, admin only) =================
+    if method == "PUT":
+        if user["role"] != "admin":
+            return _json(403, {"error": "Admin only"})
+
+        m = re.fullmatch(r"/api/entry/(\d+)", path)
+        if not m:
+            return _json(404, {"error": "Not found"})
+        entry_id = int(m.group(1))
+
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+        except Exception:
+            return _json(400, {"error": "Invalid JSON body"})
+
+        db = get_db()
+        row = db.execute("SELECT * FROM entries WHERE id = ?", (entry_id,)).fetchone()
+        if row is None:
+            db.close()
+            return _json(404, {"error": "Entry not found"})
+
+        # build updates only for fields present in the request
+        updates = {}
+        params = []
+
+        if "student_name" in data:
+            student_name = (data.get("student_name") or "").strip()
+            if not student_name:
+                db.close()
+                return _json(400, {"error": "student_name cannot be empty"})
+            updates["student_name"] = student_name
+            params.append(student_name)
+        if "sponsor_name" in data:
+            sponsor_name = (data.get("sponsor_name") or "").strip()
+            if not sponsor_name:
+                db.close()
+                return _json(400, {"error": "sponsor_name cannot be empty"})
+            updates["sponsor_name"] = sponsor_name
+            params.append(sponsor_name)
+        if "tin" in data:
+            tin = (data.get("tin") or "").strip()
+            if not tin:
+                db.close()
+                return _json(400, {"error": "tin cannot be empty"})
+            updates["tin"] = tin
+            params.append(tin)
+        if "tax_year" in data:
+            tax_year = (data.get("tax_year") or "").strip()
+            if not tax_year:
+                db.close()
+                return _json(400, {"error": "tax_year cannot be empty"})
+            updates["tax_year"] = tax_year
+            params.append(tax_year)
+        if "tax_type" in data:
+            tax_type = (data.get("tax_type") or "").strip().lower()
+            if tax_type not in VALID_TYPES:
+                db.close()
+                return _json(400, {"error": "tax_type must be one of: online, offline, real, zero"})
+            updates["tax_type"] = tax_type
+            params.append(tax_type)
+        if "agent" in data:
+            agent = (data.get("agent") or "").strip()
+            if agent:
+                agents = _agent_usernames(db)
+                if agent not in agents:
+                    db.close()
+                    return _json(400, {"error": f"Agent '{agent}' does not exist"})
+            updates["agent"] = agent
+            params.append(agent)
+        if "entry_date" in data:
+            entry_date = (data.get("entry_date") or "").strip()
+            try:
+                entry_date = datetime.strptime(entry_date, "%Y-%m-%d").date().isoformat()
+            except ValueError:
+                db.close()
+                return _json(400, {"error": "entry_date must be YYYY-MM-DD"})
+            updates["entry_date"] = entry_date
+            params.append(entry_date)
+        if "amount" in data:
+            amount_raw = data.get("amount")
+            try:
+                amount = int(amount_raw)
+            except (TypeError, ValueError):
+                db.close()
+                return _json(400, {"error": "amount must be a number"})
+            if amount < 0:
+                db.close()
+                return _json(400, {"error": "amount must be >= 0"})
+            updates["amount"] = amount
+            params.append(amount)
+
+        if not updates:
+            db.close()
+            return _json(400, {"error": "No fields to update"})
+
+        set_clause = ", ".join(f"{k} = ?" for k in updates)
+        params.append(entry_id)
+        db.execute(f"UPDATE entries SET {set_clause} WHERE id = ?", params)
+        db.commit()
+        row = db.execute("SELECT * FROM entries WHERE id = ?", (entry_id,)).fetchone()
+        db.close()
+        return _json(200, {"ok": True, "entry": row_dict(row)})
+
     return _json(404, {"error": "Not found"})

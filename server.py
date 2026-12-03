@@ -61,6 +61,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._dispatch("POST")
 
+    def do_PUT(self):
+        self._dispatch("PUT")
+
     def do_DELETE(self):
         self._dispatch("DELETE")
 

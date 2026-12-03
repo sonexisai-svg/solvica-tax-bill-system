@@ -605,6 +605,59 @@
   </div>
 </div>
 
+<!-- Edit entry modal -->
+<div id="editModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <div class="comp">SOLVICA GROUP</div>
+        <div class="ttl">EDIT ENTRY</div>
+      </div>
+      <button class="close" onclick="closeEdit()">✕</button>
+    </div>
+    <div class="bill-body">
+      <form id="editForm">
+        <div class="grid">
+          <label class="field">Date
+            <input type="date" id="edDate" required>
+          </label>
+          <label class="field">Student Name<span class="req">*</span>
+            <input type="text" id="edStudent" required>
+          </label>
+          <label class="field">Sponsor Name<span class="req">*</span>
+            <input type="text" id="edSponsor" required>
+          </label>
+          <label class="field">TIN<span class="req">*</span>
+            <input type="text" id="edTin" required>
+          </label>
+          <label class="field">Tax Year<span class="req">*</span>
+            <input type="text" id="edTaxYear" required>
+          </label>
+          <label class="field">Type of Tax
+            <select id="edType">
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+              <option value="real">Real</option>
+              <option value="zero">Zero</option>
+            </select>
+          </label>
+          <label class="field">Assign Agent
+            <select id="edAgent"></select>
+          </label>
+          <label class="field">Bill Amount (৳)
+            <input type="number" id="edAmount" min="0" step="1" placeholder="Adjust rate up or down">
+          </label>
+        </div>
+        <div class="amount-hint" style="margin-top:12px">Adjust the amount to increase or decrease the rate. Leave untouched to keep the current amount.</div>
+      </form>
+    </div>
+    <div class="bill-actions">
+      <button class="ghost" onclick="closeEdit()">Cancel</button>
+      <button class="primary" onclick="saveEdit()">💾 Save Changes</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -1156,7 +1209,7 @@ function renderRows(list){
       <td>${agentCell(e)}</td>
       <td style="white-space:nowrap">
         <button class="ghost" onclick="openBill(${e.id})">Bill</button>
-        ${isAdmin() ? `<button class="danger" onclick="delEntry(${e.id})">Delete</button>` : ""}
+        ${isAdmin() ? `<button class="ghost" onclick="openEdit(${e.id})" style="color:#1d4ed8">Edit</button><button class="danger" onclick="delEntry(${e.id})">Delete</button>` : ""}
       </td>
     </tr>`).join("");
 }
@@ -1207,7 +1260,7 @@ async function loadPayments(){
             <input type="number" class="amt" id="pmtAmt${e.id}" min="0" max="${e.amount}" value="${paid}">
             <select id="pmtMtd${e.id}">${opts}</select>
             <button class="teal" onclick="savePayment(${e.id})" style="padding:6px 12px;font-size:12px">Save</button>
-            ${isAdmin() ? `<button class="danger" onclick="delEntry(${e.id})" style="padding:6px 12px;font-size:12px">Delete</button>` : ""}
+            ${isAdmin() ? `<button class="ghost" onclick="openEdit(${e.id})" style="padding:6px 12px;font-size:12px;color:#1d4ed8">Edit</button><button class="danger" onclick="delEntry(${e.id})" style="padding:6px 12px;font-size:12px">Delete</button>` : ""}
           </div>
         </td>
       </tr>`;
@@ -1282,6 +1335,65 @@ function closeBill(){ document.getElementById("billModal").classList.remove("ope
 document.getElementById("billModal").addEventListener("click", (e) => {
   if(e.target.id === "billModal") closeBill();
 });
+
+/* ---------- edit entry modal (admin) ---------- */
+let EDITING_ID = null;
+async function openEdit(id){
+  if(!isAdmin()){ toast("❌ Admin only"); return; }
+  try {
+    const data = await api("/api/bill/" + id);
+    const b = data.bill;
+    EDITING_ID = id;
+    document.getElementById("edDate").value = b.entry_date;
+    document.getElementById("edStudent").value = b.student_name;
+    document.getElementById("edSponsor").value = b.sponsor_name;
+    document.getElementById("edTin").value = b.tin;
+    document.getElementById("edTaxYear").value = b.tax_year;
+    document.getElementById("edType").value = b.tax_type;
+    // populate agent dropdown
+    const ea = document.getElementById("edAgent");
+    ea.innerHTML = '<option value="">— Unassigned —</option>' +
+      (AGENTS.map(a => `<option value="${esc(a.username)}">${esc(a.username)}</option>`).join(""));
+    ea.value = b.agent || "";
+    // show current amount
+    const eamt = document.getElementById("edAmount");
+    eamt.value = b.amount;
+    document.getElementById("editModal").classList.add("open");
+  } catch(e){ toast("❌ " + e.message); }
+}
+function closeEdit(){
+  document.getElementById("editModal").classList.remove("open");
+  EDITING_ID = null;
+}
+document.getElementById("editModal").addEventListener("click", (e) => {
+  if(e.target.id === "editModal") closeEdit();
+});
+
+async function saveEdit(){
+  if(!EDITING_ID){ toast("❌ Nothing to save"); return; }
+  const amountRaw = document.getElementById("edAmount").value;
+  const body = {
+    entry_date: document.getElementById("edDate").value,
+    student_name: document.getElementById("edStudent").value,
+    sponsor_name: document.getElementById("edSponsor").value,
+    tin: document.getElementById("edTin").value,
+    tax_year: document.getElementById("edTaxYear").value,
+    tax_type: document.getElementById("edType").value,
+    agent: document.getElementById("edAgent").value
+  };
+  if(amountRaw !== ""){
+    body.amount = parseInt(amountRaw, 10);
+  }
+  try {
+    await api("/api/entry/" + EDITING_ID, {method: "PUT", body});
+    toast("✅ Entry updated");
+    closeEdit();
+    await loadEntries("search");
+    await loadPayments();
+    await loadSummary();
+    await loadToday();
+  } catch(e){ toast("❌ " + e.message); }
+}
 
 async function saveBillPayment(entryId){
   const amount = parseInt(document.getElementById("billPayAmt").value, 10);
