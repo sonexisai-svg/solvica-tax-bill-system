@@ -226,20 +226,20 @@
   .agent-summary h3 { font-size: 14px; color: #111827; margin: 10px 0 8px; }
 
   /* Bill modal */
-  #billModal {
+  #billModal, #editModal {
     display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55);
     z-index: 50; align-items: center; justify-content: center; padding: 18px;
   }
-  #billModal.open { display: flex; }
-  #billModal .modal-box {
+  #billModal.open, #editModal.open { display: flex; }
+  #billModal .modal-box, #editModal .modal-box {
     background: #fff; border-radius: 10px; max-width: 500px; width: 100%;
     max-height: 92vh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.4);
   }
-  #billModal .modal-head { display: flex; justify-content: space-between; align-items: center;
+  #billModal .modal-head, #editModal .modal-head { display: flex; justify-content: space-between; align-items: center;
     background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff; padding: 14px 20px; border-radius: 10px 10px 0 0; }
-  #billModal .modal-head .comp { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
-  #billModal .modal-head .ttl { font-size: 12px; opacity: .85; letter-spacing: 3px; }
-  #billModal .modal-head .close { background: rgba(255,255,255,.2); border: none; color: #fff;
+  #billModal .modal-head .comp, #editModal .modal-head .comp { font-size: 20px; font-weight: 800; letter-spacing: 1px; }
+  #billModal .modal-head .ttl, #editModal .modal-head .ttl { font-size: 12px; opacity: .85; letter-spacing: 3px; }
+  #billModal .modal-head .close, #editModal .modal-head .close { background: rgba(255,255,255,.2); border: none; color: #fff;
     width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px; }
   .bill-body { padding: 20px; }
   .bill-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e5e7eb; font-size: 14px; }
@@ -543,10 +543,10 @@
       <div class="panel" style="box-shadow:none;background:#f8fafc;border:1px dashed #c7d2fe;margin-bottom:18px">
         <h2 style="border:none;padding:0;margin-bottom:12px">➕ Add Agent-wise Payment</h2>
         <div class="search-bar" style="margin-bottom:0;flex-wrap:wrap">
-          <select id="pmtAgent"></select>
+          <select id="pmtAgent" style="min-width:150px"></select>
           <input type="date" id="pmtDate">
           <input type="number" id="pmtAmt" min="1" step="1" placeholder="Amount (৳)">
-          <select id="pmtMethod">
+          <select id="pmtMethod" style="min-width:120px">
             <option value="Bank">Bank</option>
             <option value="bKash">bKash</option>
             <option value="Nagad">Nagad</option>
@@ -579,7 +579,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Date</th><th>Agent</th><th>Method</th><th>Amount</th></tr>
+            <tr><th>Date</th><th>Agent</th><th>Method</th><th>Amount</th>${isAdmin() ? "<th></th>" : ""}</tr>
           </thead>
           <tbody id="paymentsHistoryBody">
             <tr><td colspan="4" class="muted">No payments yet.</td></tr>
@@ -1271,6 +1271,8 @@ async function delEntry(id){
 /* ---------- payments: agent-wise (admin) ---------- */
 let CURRENT_PMT_AGENT = "";
 async function loadPayments(){
+  // ensure agents are loaded before populating the dropdown
+  if(isAdmin() && !AGENTS.length) await loadAgents();
   // populate agent dropdown for payment form
   const pmtAgent = document.getElementById("pmtAgent");
   pmtAgent.innerHTML = '<option value="">— Select agent —</option>' +
@@ -1322,7 +1324,8 @@ function renderBillDue(bills){
 async function loadPaymentHistory(){
   const tbody = document.getElementById("paymentsHistoryBody");
   try {
-    const data = await api("/api/payments");
+    const url = CURRENT_PMT_AGENT ? "/api/payments?agent=" + encodeURIComponent(CURRENT_PMT_AGENT) : "/api/payments";
+    const data = await api(url);
     if(!data.payments.length){
       tbody.innerHTML = '<tr><td colspan="4" class="muted">No payments yet.</td></tr>';
       return;
@@ -1333,8 +1336,21 @@ async function loadPaymentHistory(){
         <td>${esc(p.agent)}</td>
         <td>${esc(p.method)}</td>
         <td class="money">${money(p.amount)}</td>
+        ${isAdmin() ? `<td><button class="danger" onclick="delPayment(${p.id}, '${esc(p.agent)}', ${p.amount})" style="padding:4px 10px;font-size:12px">Delete</button></td>` : ""}
       </tr>`).join("");
-  } catch(e){ tbody.innerHTML = '<tr><td colspan="4" class="muted">—</td></tr>'; }
+  } catch(e){ tbody.innerHTML = '<tr><td colspan="5" class="muted">—</td></tr>'; }
+}
+
+async function delPayment(id, agent, amount){
+  if(!confirm(`Delete this payment of ${money(amount)} to "${agent}"? The payment will be reverted from the agent's bills.`)) return;
+  try {
+    await api("/api/payments/" + id, {method: "DELETE"});
+    toast("✅ Payment deleted & reverted");
+    await loadPayments();
+    await loadSummary();
+    await loadEntries("search");
+    await loadToday();
+  } catch(e){ toast("❌ " + e.message); }
 }
 
 async function savePayment(){

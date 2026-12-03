@@ -126,10 +126,15 @@ def init_db():
             amount INTEGER NOT NULL,
             method TEXT NOT NULL,
             payment_date TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            allocation TEXT NOT NULL DEFAULT ''
         )
         """
     )
+    # migrate older payments table to include allocation column
+    pay_cols = {r["name"] for r in db.execute("PRAGMA table_info(payments)").fetchall()}
+    if "allocation" not in pay_cols:
+        db.execute("ALTER TABLE payments ADD COLUMN allocation TEXT NOT NULL DEFAULT ''")
     db.execute("CREATE INDEX IF NOT EXISTS idx_payments_agent ON payments(agent)")
 
     db.execute("CREATE INDEX IF NOT EXISTS idx_entries_date ON entries(entry_date)")
@@ -798,9 +803,11 @@ def handle_request(method, path, query, headers, body=b""):
                 remaining -= alloc
 
             created_at = datetime.now().isoformat(timespec="seconds")
+            import json as _jsonmod
+            allocation_json = _jsonmod.dumps(allocated)
             db.execute(
-                "INSERT INTO payments (agent, amount, method, payment_date, created_at) VALUES (?, ?, ?, ?, ?)",
-                (agent, amount, method, payment_date, created_at),
+                "INSERT INTO payments (agent, amount, method, payment_date, created_at, allocation) VALUES (?, ?, ?, ?, ?, ?)",
+                (agent, amount, method, payment_date, created_at, allocation_json),
             )
             db.commit()
             db.close()
@@ -909,6 +916,31 @@ def handle_request(method, path, query, headers, body=b""):
             db.close()
             if cur.rowcount == 0:
                 return _json(404, {"error": f"No rate configured for '{agent}'"})
+            return _json(200, {"ok": True})
+
+        # delete an agent-wise payment and revert its allocation
+        m = re.fullmatch(r"/api/payments/(\d+)", path)
+        if m:
+            payment_id = int(m.group(1))
+            db = get_db()
+            pay = db.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+            if pay is None:
+                db.close()
+                return _json(404, {"error": "Payment not found"})
+            import json as _jsonmod2
+            try:
+                allocated = _jsonmod2.loads(pay["allocation"]) if pay["allocation"] else []
+            except Exception:
+                allocated = []
+            for a in allocated:
+                db.execute(
+                    "UPDATE entries SET paid_amount = MAX(0, paid_amount - ?), payment_method = '' "
+                    "WHERE id = ? AND paid_amount >= ?",
+                    (a["allocated"], a["id"], a["allocated"]),
+                )
+            db.execute("DELETE FROM payments WHERE id = ?", (payment_id,))
+            db.commit()
+            db.close()
             return _json(200, {"ok": True})
 
         return _json(404, {"error": "Not found"})
