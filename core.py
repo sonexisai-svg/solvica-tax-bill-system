@@ -99,6 +99,24 @@ def init_db():
     if "created_at" not in uc:
         db.execute("ALTER TABLE users ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
 
+    # agent rate configuration (per-agent bill rate by number of tax years)
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS agent_rates (
+            agent TEXT PRIMARY KEY,
+            single_rate INTEGER NOT NULL,
+            multi_rate INTEGER NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    # seed rafat's fixed rate: 1 year -> 1000, 2+ years -> 800/year
+    if db.execute("SELECT 1 FROM agent_rates WHERE agent = ?", ("rafat",)).fetchone() is None:
+        db.execute(
+            "INSERT INTO agent_rates (agent, single_rate, multi_rate, updated_at) VALUES (?, ?, ?, ?)",
+            ("rafat", 1000, 800, datetime.now().isoformat(timespec="seconds")),
+        )
+
     db.execute("CREATE INDEX IF NOT EXISTS idx_entries_date ON entries(entry_date)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_entries_agent ON entries(agent)")
 
@@ -125,6 +143,18 @@ def init_db():
 def next_bill_no(db):
     seq = db.execute("SELECT COUNT(*) AS c FROM entries").fetchone()["c"] + 1
     return f"TFB-{date.today().year}-{seq:04d}"
+
+
+def get_agent_rate(db, agent):
+    """Return {single_rate, multi_rate} for an agent, or None if no rate configured."""
+    if not agent:
+        return None
+    row = db.execute(
+        "SELECT single_rate, multi_rate FROM agent_rates WHERE agent = ?", (agent,)
+    ).fetchone()
+    if row is None:
+        return None
+    return {"single_rate": row["single_rate"], "multi_rate": row["multi_rate"]}
 
 
 def row_dict(r):
@@ -470,6 +500,18 @@ def handle_request(method, path, query, headers, body=b""):
             db.close()
             return _json(200, {"agents": [row_dict(r) for r in rows]})
 
+        if path == "/api/agentrates":
+            if user["role"] != "admin":
+                return _json(403, {"error": "Admin only"})
+            db = get_db()
+            rows = db.execute(
+                "SELECT agent, single_rate, multi_rate, updated_at FROM agent_rates ORDER BY agent"
+            ).fetchall()
+            rates = {r["agent"]: {"single_rate": r["single_rate"], "multi_rate": r["multi_rate"],
+                                  "updated_at": r["updated_at"]} for r in rows}
+            db.close()
+            return _json(200, {"rates": rates})
+
         return _json(404, {"error": "Not found"})
 
     # ================= POST =================
@@ -490,6 +532,8 @@ def handle_request(method, path, query, headers, body=b""):
             tax_type = (data.get("tax_type") or "").strip().lower()
             agent = (data.get("agent") or "").strip()
             entry_date = (data.get("entry_date") or "").strip()
+            custom_amount_raw = data.get("custom_amount")
+            year_count_raw = data.get("year_count", 1)
 
             missing = [
                 f for f, v in [
@@ -520,7 +564,32 @@ def handle_request(method, path, query, headers, body=b""):
                     db.close()
                     return _json(400, {"error": "entry_date must be YYYY-MM-DD"})
 
-            amount = AMOUNT_BY_TYPE[tax_type]
+            # --- bill amount: custom override > agent rate > tax-type default ---
+            custom_amount = None
+            if custom_amount_raw not in (None, ""):
+                try:
+                    custom_amount = int(custom_amount_raw)
+                except (TypeError, ValueError):
+                    db.close()
+                    return _json(400, {"error": "custom_amount must be a number"})
+                if custom_amount <= 0:
+                    db.close()
+                    return _json(400, {"error": "custom_amount must be greater than 0"})
+            try:
+                year_count = int(year_count_raw)
+                if year_count < 1:
+                    year_count = 1
+            except (TypeError, ValueError):
+                year_count = 1
+
+            if custom_amount is not None:
+                amount = custom_amount
+            else:
+                rate = get_agent_rate(db, agent)
+                if rate is not None:
+                    amount = rate["multi_rate"] if year_count >= 2 else rate["single_rate"]
+                else:
+                    amount = AMOUNT_BY_TYPE[tax_type]
 
             bill_no = next_bill_no(db)
             created_at = datetime.now().isoformat(timespec="seconds")
@@ -653,6 +722,39 @@ def handle_request(method, path, query, headers, body=b""):
             db.close()
             return _json(200, {"ok": True, "username": username})
 
+        if path == "/api/agentrates":
+            if user["role"] != "admin":
+                return _json(403, {"error": "Admin only"})
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+            except Exception:
+                return _json(400, {"error": "Invalid JSON body"})
+            agent = (data.get("agent") or "").strip()
+            single_raw = data.get("single_rate")
+            multi_raw = data.get("multi_rate")
+            if not agent:
+                return _json(400, {"error": "agent is required"})
+            try:
+                single_rate = int(single_raw)
+                multi_rate = int(multi_raw)
+            except (TypeError, ValueError):
+                return _json(400, {"error": "single_rate and multi_rate must be numbers"})
+            if single_rate < 0 or multi_rate < 0:
+                return _json(400, {"error": "rates must be >= 0"})
+            db = get_db()
+            if not db.execute("SELECT 1 FROM users WHERE username = ? AND role = 'agent'", (agent,)).fetchone():
+                db.close()
+                return _json(400, {"error": f"Agent '{agent}' does not exist"})
+            db.execute(
+                "INSERT INTO agent_rates (agent, single_rate, multi_rate, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(agent) DO UPDATE SET single_rate=excluded.single_rate, "
+                "multi_rate=excluded.multi_rate, updated_at=excluded.updated_at",
+                (agent, single_rate, multi_rate, datetime.now().isoformat(timespec="seconds")),
+            )
+            db.commit()
+            db.close()
+            return _json(200, {"ok": True, "agent": agent, "single_rate": single_rate, "multi_rate": multi_rate})
+
         return _json(404, {"error": "Not found"})
 
     # ================= DELETE (admin only) =================
@@ -681,6 +783,17 @@ def handle_request(method, path, query, headers, body=b""):
             db.execute("DELETE FROM entries WHERE id = ?", (int(m.group(1)),))
             db.commit()
             db.close()
+            return _json(200, {"ok": True})
+
+        m = re.fullmatch(r"/api/agentrates/([^/]+)", path)
+        if m:
+            agent = m.group(1)
+            db = get_db()
+            cur = db.execute("DELETE FROM agent_rates WHERE agent = ?", (agent,))
+            db.commit()
+            db.close()
+            if cur.rowcount == 0:
+                return _json(404, {"error": f"No rate configured for '{agent}'"})
             return _json(200, {"ok": True})
 
         return _json(404, {"error": "Not found"})

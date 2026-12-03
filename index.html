@@ -215,6 +215,7 @@
   .pay-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .pay-cell input.amt { width: 84px; padding: 6px 8px; font-size: 13px; }
   .pay-cell select { padding: 6px 8px; font-size: 13px; }
+  input.rate-input { width: 110px; padding: 6px 8px; font-size: 13px; }
 
   .report-bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
   .report-bar input[type="date"] { width: 200px; }
@@ -389,6 +390,9 @@
               <option value="">— Unassigned —</option>
             </select>
           </label>
+          <label class="field">Custom Amount (৳)
+            <input type="number" id="fCustomAmt" min="0" step="1" placeholder="Optional — overrides auto rate">
+          </label>
         </div>
 
         <label class="field" style="margin-top:12px">
@@ -430,6 +434,24 @@
           </thead>
           <tbody id="agentsBody">
             <tr><td colspan="5" class="muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- AGENT RATES (admin) -->
+  <section id="agentRates">
+    <div class="panel">
+      <h2>💱 Agent Bill Rates</h2>
+      <p class="muted" style="margin:-6px 0 14px">Set each agent's bill rate: <b>1 tax year</b> = Single Rate, <b>2 or more tax years</b> = Multi Rate (per year). Leave unset to use the default tax-type amount.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Agent</th><th>Single Year Rate (৳)</th><th>Multi-Year Rate (৳/year)</th><th></th></tr>
+          </thead>
+          <tbody id="ratesBody">
+            <tr><td colspan="4" class="muted">Loading…</td></tr>
           </tbody>
         </table>
       </div>
@@ -590,6 +612,7 @@
 const AMOUNT_BY_TYPE = { online: 1000, offline: 1000, real: 2000, zero: 500 };
 const TYPE_LABEL = { online: "Online", offline: "Offline", real: "Real", zero: "Zero" };
 const METHODS = ["Bank", "bKash", "Nagad", "Cash"];
+let AGENT_RATES = {}; // { agent: {single_rate, multi_rate} } — fetched from /api/agentrates
 
 function money(n) { return "৳" + Number(n).toLocaleString("en-US"); }
 
@@ -731,6 +754,16 @@ async function loadAgents(){
   rp.disabled = false;
 }
 
+/* ---------- agent rates (admin) ---------- */
+async function loadAgentRates(){
+  if(!isAdmin()){ AGENT_RATES = {}; return; }
+  try {
+    const data = await api("/api/agentrates");
+    AGENT_RATES = data.rates || {};
+  } catch(e){ AGENT_RATES = {}; }
+  updateHint();
+}
+
 function initApp(){
   document.getElementById("roleBadge").textContent =
     (ME.role === "admin" ? "🛡 Admin" : "👤 Agent") + " · " + ME.username;
@@ -739,6 +772,7 @@ function initApp(){
     {key: "home", label: "Home"},
     {key: "entry", label: "New Entry", admin: true},
     {key: "agents", label: "Agents", admin: true},
+    {key: "agentRates", label: "Agent Rates", admin: true},
     {key: "search", label: "Search"},
     {key: "bill", label: "Bill"},
     {key: "payments", label: "Payments", admin: true},
@@ -767,6 +801,7 @@ function initApp(){
       : "Agent panel — reports and bills are view-only";
 
   loadAgents().then(() => {
+    loadAgentRates();
     go("home");
     loadEntries();
     loadSummary();
@@ -786,6 +821,7 @@ function go(name){
   document.getElementById(name).classList.add("active");
   window.scrollTo({top: 0, behavior: "smooth"});
   if(name === "agents") loadAgentsTable();
+  if(name === "agentRates") loadAgentRatesTable();
   if(name === "search"){
     // hidden by default — user must click "Show All Files" or run a search
     document.getElementById("searchWrap").style.display = "none";
@@ -827,6 +863,51 @@ async function loadAgentsTable(){
       <td>${a.created_at || "—"}</td>
       <td><button class="danger" onclick="delAgent(${a.id}, '${esc(a.username)}')">🗑 Delete</button></td>
     </tr>`).join("");
+}
+
+/* ---------- agent rates table (admin) ---------- */
+async function loadAgentRatesTable(){
+  await loadAgents();
+  await loadAgentRates();
+  const tbody = document.getElementById("ratesBody");
+  if(!AGENTS.length){
+    tbody.innerHTML = '<tr><td colspan="4" class="muted">No agents yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = AGENTS.map(a => {
+    const r = AGENT_RATES[a.username];
+    const sr = r ? r.single_rate : "";
+    const mr = r ? r.multi_rate : "";
+    return `
+      <tr>
+        <td><b>${esc(a.username)}</b></td>
+        <td><input type="number" class="rate-input" id="rateSingle_${esc(a.username)}" min="0" value="${sr}" placeholder="default"></td>
+        <td><input type="number" class="rate-input" id="rateMulti_${esc(a.username)}" min="0" value="${mr}" placeholder="default"></td>
+        <td><button class="primary" onclick="saveAgentRate('${esc(a.username)}')" style="padding:6px 12px;font-size:12px">Save Rate</button></td>
+      </tr>`;
+  }).join("");
+}
+
+async function saveAgentRate(agent){
+  const srRaw = document.getElementById("rateSingle_" + agent).value;
+  const mrRaw = document.getElementById("rateMulti_" + agent).value;
+  if(!srRaw && !mrRaw){
+    // clear the rate
+    try {
+      await api("/api/agentrates/" + encodeURIComponent(agent), {method: "DELETE"});
+      toast("✅ Rate cleared for " + agent + " (uses default)");
+      await loadAgentRatesTable();
+    } catch(e){ toast("❌ " + e.message); }
+    return;
+  }
+  const body = { agent: agent };
+  if(srRaw) body.single_rate = parseInt(srRaw, 10);
+  if(mrRaw) body.multi_rate = parseInt(mrRaw, 10);
+  try {
+    await api("/api/agentrates", {method: "POST", body});
+    toast("✅ Rate saved for " + agent);
+    await loadAgentRatesTable();
+  } catch(e){ toast("❌ " + e.message); }
 }
 
 async function addAgent(){
@@ -909,26 +990,46 @@ document.getElementById("fTaxYearInput").addEventListener("keydown", (e) => {
 
 /* ---------- entry form (admin) ---------- */
 const typeSelect = document.getElementById("fType");
+function calcPerYearAmount(){
+  // mirrors backend: custom > agent rate > tax-type default
+  const customRaw = document.getElementById("fCustomAmt").value;
+  if(customRaw){
+    const c = parseInt(customRaw, 10);
+    if(c > 0) return c;
+  }
+  const agent = document.getElementById("fAgent").value;
+  const rate = AGENT_RATES[agent];
+  if(rate){
+    return taxYears.length >= 2 ? rate.multi_rate : rate.single_rate;
+  }
+  return AMOUNT_BY_TYPE[typeSelect.value];
+}
 function updateHint(){
-  const amt = AMOUNT_BY_TYPE[typeSelect.value];
+  const amt = calcPerYearAmount();
   document.getElementById("amountHint").textContent = money(amt);
+  const n = taxYears.length;
   document.getElementById("multiHint").textContent =
-    taxYears.length > 0 ? ` × ${taxYears.length} year(s) = ${money(amt * taxYears.length)}` : "";
+    n > 0 ? ` × ${n} year(s) = ${money(amt * n)}` : "";
 }
 typeSelect.addEventListener("change", updateHint);
+document.getElementById("fAgent").addEventListener("change", updateHint);
+document.getElementById("fCustomAmt").addEventListener("input", updateHint);
 document.getElementById("fDate").valueAsDate = new Date();
 
 document.getElementById("entryForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if(taxYears.length === 0){ toast("❌ Add at least one tax year"); return; }
 
+  const customAmtRaw = document.getElementById("fCustomAmt").value;
   const body = {
     entry_date: document.getElementById("fDate").value,
     student_name: document.getElementById("fStudent").value,
     sponsor_name: document.getElementById("fSponsor").value,
     tin: document.getElementById("fTin").value,
     tax_type: typeSelect.value,
-    agent: document.getElementById("fAgent").value
+    agent: document.getElementById("fAgent").value,
+    year_count: taxYears.length,
+    custom_amount: customAmtRaw ? parseInt(customAmtRaw, 10) : null
   };
 
   const created = [];
